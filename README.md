@@ -49,6 +49,8 @@ cd examples/hello && ./build.sh  # 12 句 → 38 秒成片
 
 `build.sh` 会依次跑：配音 → 体检 → 渲帧 → 合成 → 质检。输出在 `examples/hello/work/hello.mp4`。
 
+示例成片（12 句，38 秒，1080×1920）：[hello.mp4](https://aka.doubaocdn.com/s/uVCY20rilY)
+
 ## 写一条自己的片子
 
 **1. 稿子拆句。** 一句一行，每句 ≤ 22 字。字幕一行 ≤ 14 字。超了就拆，不要缩字号。
