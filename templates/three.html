@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>PVK · three</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; position: relative; }
+  #stage3d { display: block; position: absolute; left: 0; top: 0; }
+  #stage { display: block; position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<canvas id="stage3d"></canvas>
+<canvas id="stage"></canvas>
+
+<script src="vendor/three.min.js"></script>
+<script src="runtime/kit.js"></script>
+<script src="runtime/figures.js"></script>
+<script>
+  window.TIMELINE = __TIMELINE__;
+  // The 2D layer is transparent: it only carries type, charts and subtitles.
+  PVK.init({ width: __W__, height: __H__, fps: __FPS__, bg: "transparent" });
+  PVK.theme(__THEME__);
+  PVK.loadTimeline(window.TIMELINE);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas: document.getElementById('stage3d'),
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(__W__, __H__, false);
+  const scene3 = new THREE.Scene();
+  const cam3 = new THREE.PerspectiveCamera(38, __W__ / __H__, 0.1, 400);
+  cam3.position.set(0, 0, 9);
+  window.SCENE3 = { scene: scene3, camera: cam3, renderer: renderer };
+</script>
+<script src="scene.js"></script>
+<script>
+  if (window.buildScene3D) window.buildScene3D(window.SCENE3);
+  window.renderFrame = function (t) {
+    if (window.updateScene3D) window.updateScene3D(window.SCENE3, t);
+    renderer.render(scene3, cam3);
+    PVK.frame(t);
+    return true;
+  };
+</body>
+</html>

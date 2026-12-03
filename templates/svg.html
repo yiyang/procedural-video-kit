@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>PVK · svg</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage-svg { display: block; }
+</style>
+</head>
+<body>
+<svg id="stage-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<script src="runtime/kit.js"></script>
+<script src="runtime/figures.js"></script>
+<script>
+  window.TIMELINE = __TIMELINE__;
+  PVK.init({ width: __W__, height: __H__, fps: __FPS__, bg: __BG__ });
+  PVK.theme(__THEME__);
+  PVK.loadTimeline(window.TIMELINE);
+</script>
+<script src="scene.js"></script>
+<script>
+  window.renderFrame = function (t) {
+    PVK.frame(t);
+    return true;
+  };
+  // Vector frames stay crisp at any output size; expose the document itself
+  // so a pipeline can save real .svg frames instead of only raster.
+  window.captureSVG = function () {
+    return new XMLSerializer().serializeToString(document.getElementById('stage-svg'));
+  };
+</script>
+</body>
+</html>

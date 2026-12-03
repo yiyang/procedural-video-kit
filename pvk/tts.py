@@ -1,0 +1,264 @@
+"""Text → per-line audio → exact timeline.
+
+Voice is deliberately pluggable. `edge` uses Microsoft Edge's free neural
+voices (no key, no credits); `silent` synthesises timing only, so the whole
+render pipeline can be exercised offline in CI without a single API call.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import wave
+from pathlib import Path
+
+SR = 48000
+CJK = re.compile(r"[\u3400-\u9fff]")
+
+
+# ------------------------------------------------------------------ utilities
+def _run(cmd: list[str]) -> None:
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(f"{cmd[0]} failed: {r.stderr[-800:]}")
+
+
+def to_wav(src: str | Path, dst: str | Path) -> float:
+    """Decode anything ffmpeg understands into 48k mono s16 wav. Returns seconds."""
+    _run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-ar", str(SR), "-ac", "1", "-f", "wav", str(dst)])
+    with wave.open(str(dst), "rb") as w:
+        return w.getnframes() / w.getframerate()
+
+
+def read_samples(path: str | Path) -> bytes:
+    with wave.open(str(path), "rb") as w:
+        return w.readframes(w.getnframes())
+
+
+def silence(seconds: float) -> bytes:
+    n = int(max(seconds, 0) * SR)
+    return b"\x00\x00" * n
+
+
+def count_units(text: str) -> float:
+    """Speech weight: CJK counts 1, latin words ~ half, digits ~ half."""
+    n = 0.0
+    for ch in text:
+        if CJK.match(ch):
+            n += 1
+        elif ch.isalnum():
+            n += 0.5
+        elif ch in "，,、；;：:":
+            n += 0.6
+        elif ch in "。.！!？?":
+            n += 0.8
+    return max(n, 0.5)
+
+
+def has_speech(text: str) -> bool:
+    return bool(re.search(r"[0-9A-Za-z\u3400-\u9fff]", text))
+
+
+def normalize_rate(rate: str | float | int | None, speed: float = 1.0) -> str:
+    """Accepts '+30%' / 30 / None and applies a global speed multiplier."""
+    if rate is None:
+        base = 0.0
+    elif isinstance(rate, str):
+        base = float(rate.strip().rstrip("%")) if rate.strip() else 0.0
+    else:
+        base = float(rate)
+    v = ((1 + base / 100.0) * speed - 1) * 100
+    v = max(-50, min(100, round(v)))
+    return f"{v:+d}%"
+
+
+def normalize_pitch(p: str | float | int | None) -> str:
+    if p is None:
+        return "+0Hz"
+    if isinstance(p, str):
+        return p if p.endswith("Hz") else f"{p}Hz"
+    return f"{p:+d}Hz"
+
+
+# ------------------------------------------------------------------ synthesis
+async def _edge_save(text: str, voice: str, rate: str, pitch: str, dst: Path) -> None:
+    import edge_tts
+
+    last = None
+    for attempt in range(4):
+        try:
+            c = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
+            await c.save(str(dst))
+            if dst.exists() and dst.stat().st_size > 0:
+                return
+        except Exception as e:  # network hiccups are common and transient
+            last = e
+            await asyncio.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"edge tts failed for {text[:20]!r}: {last}")
+
+
+def load_lines(path: str | Path, default_voice: str) -> list[dict]:
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    out = []
+    for i, item in enumerate(raw):
+        if isinstance(item, str):
+            d = {"text": item}
+        elif isinstance(item, (list, tuple)):
+            d = {"text": item[0], "rate": item[1] if len(item) > 1 else None,
+                 "pitch": item[2] if len(item) > 2 else None}
+        else:
+            d = dict(item)
+        d.setdefault("voice", default_voice)
+        d["i"] = i
+        out.append(d)
+    return out
+
+
+def build(
+    lines_path: str | Path,
+    out_dir: str | Path,
+    voice: str = "zh-CN-YunjianNeural",
+    backend: str = "edge",
+    speed: float = 1.0,
+    head: float = 0.6,
+    gap_min: float = 0.22,
+    gap_max: float = 0.38,
+    cps: float = 5.0,
+    fps: int = 24,
+) -> dict:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lines = load_lines(lines_path, voice)
+
+    # A voice line that is pure punctuation cannot be synthesised — fold it
+    # into the neighbour instead of letting the backend error out.
+    merged: list[dict] = []
+    for ln in lines:
+        ln["text"] = str(ln["text"]).strip()
+        if not has_speech(ln["text"]):
+            if merged:
+                merged[-1]["text"] += ln["text"]
+            continue
+        merged.append(ln)
+    lines = merged
+
+    clips_dir = out_dir / "lines"
+    clips_dir.mkdir(exist_ok=True)
+
+    if backend == "edge":
+        import hashlib
+
+        async def all_lines():
+            for ln in lines:
+                t = ln["text"]
+                rate = normalize_rate(ln.get("rate"), speed)
+                pitch = normalize_pitch(ln.get("pitch"))
+                voice_i = ln.get("voice") or voice
+                # Cache key covers the voice AND the prosody: changing speed must
+                # invalidate the clip, otherwise the timeline lies about timing.
+                key = hashlib.md5(f"{voice_i}|{rate}|{pitch}|{t}".encode()).hexdigest()[:8]
+                mp3 = clips_dir / f"{ln['i']:03d}_{key}.mp3"
+                wav = clips_dir / f"{ln['i']:03d}_{key}.wav"
+                if not wav.exists():
+                    await _edge_save(t, voice_i, rate, pitch, mp3)
+                    to_wav(mp3, wav)
+                    mp3.unlink(missing_ok=True)
+                ln["_wav"] = wav
+        asyncio.run(all_lines())
+    elif backend == "silent":
+        for ln in lines:
+            dur = count_units(ln["text"]) / cps
+            wav = clips_dir / f"{ln['i']:03d}.wav"
+            n = int(dur * SR)
+            with wave.open(str(wav), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SR)
+                w.writeframes(b"\x00\x00" * n)
+            ln["_wav"] = wav
+    else:
+        raise SystemExit(f"unknown tts backend: {backend}")
+
+    # ---------------------------------------------------------------- timing
+    cursor = head
+    entries = []
+    for k, ln in enumerate(lines):
+        with wave.open(str(ln["_wav"]), "rb") as w:
+            dur = w.getnframes() / w.getframerate()
+        gap = ln.get("pause")
+        if gap is None:
+            gap = gap_min + (gap_max - gap_min) * min(1.0, count_units(ln["text"]) / 26)
+        start = cursor
+        end = start + dur
+        entries.append({
+            "i": k,
+            "text": ln["text"],
+            "speaker": ln.get("speaker"),
+            "voice": ln.get("voice") or voice,
+            "start": round(start, 3),
+            "end": round(end, 3),
+            "dur": round(dur, 3),
+        })
+        cursor = end + gap
+
+    # --------------------------------------------------------------- concat
+    # Audio is assembled from the same arithmetic that produced the timeline,
+    # so sample position and cue position can never drift apart.
+    parts = [silence(head)]
+    for e, ln in zip(entries, lines):
+        parts.append(read_samples(ln["_wav"]))
+        nxt = entries[e["i"] + 1]["start"] if e["i"] + 1 < len(entries) else cursor
+        parts.append(silence(max(0, nxt - e["end"])))
+    voice_wav = out_dir / "voice.wav"
+    with wave.open(str(voice_wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        for p in parts:
+            w.writeframes(p)
+
+    total = round(cursor, 3)
+    timeline = {
+        "voice": voice,
+        "backend": backend,
+        "speed": speed,
+        "fps": fps,
+        "head": head,
+        "total": total,
+        "voice_end": round(entries[-1]["end"], 3) if entries else 0,
+        "lines": entries,
+    }
+    (out_dir / "timeline.json").write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "lines.used.json").write_text(
+        json.dumps([{k: v for k, v in ln.items() if not k.startswith("_")} for ln in lines],
+                   ensure_ascii=False, indent=2), encoding="utf-8")
+
+    mean = sum(len(e["text"]) for e in entries) / max(sum(e["dur"] for e in entries), 0.01)
+    print(f"lines: {len(entries)}  total: {total:.2f}s  speech: {total - head:.2f}s  "
+          f"rate: {mean:.2f} chars/s  -> {voice_wav}")
+    return timeline
+
+
+def make_srt(timeline: dict, dst: str | Path, per_line: int = 14) -> Path:
+    def ts(x: float) -> str:
+        h = int(x // 3600); m = int(x % 3600 // 60); s = int(x % 60); ms = int(round((x - int(x)) * 1000))
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+    def wrap(t: str) -> list[str]:
+        if len(t) <= per_line:
+            return [t]
+        cut = max(t.rfind(p, 0, per_line + 1) for p in "，。、；：,.;:")
+        if cut < per_line // 2:
+            cut = per_line
+        return [t[:cut + 1].strip(), t[cut + 1:].strip()]
+
+    rows = []
+    for e in timeline["lines"]:
+        rows.append(f"{e['i'] + 1}\n{ts(e['start'])} --> {ts(e['end'])}\n" + "\n".join(wrap(e["text"])) + "\n")
+    Path(dst).write_text("\n".join(rows), encoding="utf-8")
+    return Path(dst)

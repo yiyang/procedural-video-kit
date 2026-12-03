@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "procedural-video-kit"
+version = "0.1.0"
+description = "Voice-over video from code: per-line TTS, exact timeline, vector information graphics, protocol-level frame rendering."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Procedural Video Kit contributors" }]
+keywords = ["video", "tts", "svg", "canvas", "voice-over", "explainer"]
+
+dependencies = []
+
+[project.optional-dependencies]
+edge = ["edge-tts>=6.1"]
+render = ["playwright>=1.40"]
+dev = ["edge-tts>=6.1", "playwright>=1.40", "ruff"]
+
+[project.scripts]
+pvk = "pvk.cli:main"
+
+[tool.setuptools]
+packages = ["pvk"]

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>PVK · canvas</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { display: block; width: __W__px; height: __H__px; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<script src="runtime/kit.js"></script>
+<script src="runtime/figures.js"></script>
+<script>
+  window.TIMELINE = __TIMELINE__;
+  PVK.init({ width: __W__, height: __H__, fps: __FPS__, bg: __BG__ });
+  PVK.theme(__THEME__);
+  PVK.loadTimeline(window.TIMELINE);
+</script>
+<script src="scene.js"></script>
+<script>
+  window.renderFrame = function (t) {
+    PVK.frame(t);
+    return true;
+  };
+  // Canvas can hand back pixels directly — no compositor round-trip.
+  window.captureFrame = function (q) {
+    return document.getElementById('stage').toDataURL('image/jpeg', q || 0.92);
+  };
+</script>
+</body>
+</html>

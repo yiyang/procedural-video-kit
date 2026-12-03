@@ -1,0 +1,198 @@
+"""Command line: one verb per pipeline step."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from . import audit as audit_mod
+from . import compose as compose_mod
+from . import render as render_mod
+from . import tts as tts_mod
+
+
+def cmd_doctor(a) -> int:
+    print("procedural-video-kit · doctor")
+    ok = True
+
+    def line(name, value, good=True):
+        nonlocal ok
+        ok = ok and good
+        print(f"  {'OK ' if good else 'X  '} {name:<14} {value}")
+
+    import shutil
+    ff = shutil.which("ffmpeg")
+    line("ffmpeg", ff or "missing", bool(ff))
+    if ff:
+        enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+        line("libx264", "present" if "libx264" in enc else "MISSING (install ffmpeg with x264)", "libx264" in enc)
+
+    chrome = render_mod.find_chromium()
+    line("chromium", chrome or "missing -> set PVK_CHROMIUM", bool(chrome))
+    try:
+        import playwright  # noqa
+        line("playwright", "ok")
+    except Exception:
+        line("playwright", "pip install playwright && playwright install chromium", False)
+
+    try:
+        import edge_tts  # noqa
+        line("edge-tts", "ok (free neural voices)")
+    except Exception:
+        line("edge-tts", "pip install edge-tts", False)
+
+    for name, path in (("blender", shutil.which("blender")),
+                       ("blender", "/opt/blender/blender")):
+        if path and Path(path).exists():
+            v = subprocess.run([path, "-b", "--version"], capture_output=True, text=True).stdout.split("\n")[0]
+            line("blender", v)
+            break
+    else:
+        print("  -   blender       not found (only needed for the blender backend)")
+
+    fonts = Path("/usr/share/fonts/opentype/noto")
+    line("CJK font", "noto" if fonts.exists() else "check --font flag", True)
+    print("\nready" if ok else "\nfix the X items above")
+    return 0 if ok else 1
+
+
+def cmd_tts(a) -> int:
+    tl = tts_mod.build(
+        a.lines, a.out, voice=a.voice, backend=a.backend, speed=a.speed,
+        head=a.head, gap_min=a.gap_min, gap_max=a.gap_max, cps=a.cps, fps=a.fps,
+    )
+    if a.srt:
+        tts_mod.make_srt(tl, a.srt, per_line=a.per_line)
+        print(f"srt -> {a.srt}")
+    return 0
+
+
+def cmd_audit(a) -> int:
+    res = audit_mod.audit(a.timeline, per_line=a.per_line, max_chars=a.max_chars,
+                          min_rate=a.min_rate, max_rate=a.max_rate)
+    return audit_mod.report(res)
+
+
+def cmd_render(a) -> int:
+    frames = None
+    if a.list:
+        frames = []
+        for part in a.list:
+            if "-" in part:
+                s, e = part.split("-", 1)
+                frames += list(range(int(s), int(e) + 1))
+            else:
+                frames.append(int(part))
+    theme = json.loads(a.theme) if a.theme else {}
+    render_mod.render(
+        a.scene, a.out, backend=a.backend, width=a.width, height=a.height, fps=a.fps,
+        total=a.total, timeline_path=a.timeline, quality=a.quality, frames=frames,
+        bg=a.bg, theme=theme, verbose=not a.quiet,
+    )
+    return 0
+
+
+def cmd_compose(a) -> int:
+    compose_mod.compose(a.frames, a.voice, a.out, fps=a.fps, timeline=a.timeline,
+                        total=a.total, bgm=a.bgm, bgm_db=a.bgm_db, crf=a.crf,
+                        pattern=a.pattern, start=a.start)
+    return 0
+
+
+def cmd_qc(a) -> int:
+    from . import qc
+    return qc.run(a.video, a.frames_out)
+
+
+def cmd_lines(a) -> int:
+    """Split a plain script into a lines.json draft — the usual first step."""
+    from . import script
+    script.split_to_lines(a.text_file, a.out, per_line=a.per_line, voice=a.voice)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="pvk", description="Procedural video kit: script → timeline → frames → MP4")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("doctor", help="check ffmpeg / chromium / playwright / tts / blender")
+    d.set_defaults(fn=cmd_doctor)
+
+    t = sub.add_parser("tts", help="per-line synthesis + exact timeline")
+    t.add_argument("lines", help="lines.json (strings, [text,rate,pitch] tuples, or objects)")
+    t.add_argument("--out", default="work/audio")
+    t.add_argument("--voice", default="zh-CN-YunjianNeural")
+    t.add_argument("--backend", default="edge", choices=["edge", "silent"])
+    t.add_argument("--speed", type=float, default=1.0, help="global rate multiplier, e.g. 1.15")
+    t.add_argument("--head", type=float, default=0.6, help="silence before the first line")
+    t.add_argument("--gap-min", type=float, default=0.22)
+    t.add_argument("--gap-max", type=float, default=0.38)
+    t.add_argument("--cps", type=float, default=5.0, help="chars/s estimate for --backend silent")
+    t.add_argument("--fps", type=int, default=24)
+    t.add_argument("--srt")
+    t.add_argument("--per-line", type=int, default=14, help="subtitle chars per row for the SRT")
+    t.set_defaults(fn=cmd_tts)
+
+    au = sub.add_parser("audit", help="rate / length / wrap / gap gate")
+    au.add_argument("timeline")
+    au.add_argument("--per-line", type=int, default=14)
+    au.add_argument("--max-chars", type=int, default=22)
+    au.add_argument("--min-rate", type=float, default=3.6)
+    au.add_argument("--max-rate", type=float, default=6.2)
+    au.set_defaults(fn=cmd_audit)
+
+    r = sub.add_parser("render", help="scene.js → JPEG frames")
+    r.add_argument("scene", help="directory holding scene.js")
+    r.add_argument("--out", default="work/frames")
+    r.add_argument("--backend", default="canvas", choices=["canvas", "svg", "three"])
+    r.add_argument("--width", type=int, default=1080)
+    r.add_argument("--height", type=int, default=1920)
+    r.add_argument("--fps", type=int, default=24)
+    r.add_argument("--total", type=float)
+    r.add_argument("--timeline")
+    r.add_argument("--quality", type=int, default=92)
+    r.add_argument("--bg", default="#101010")
+    r.add_argument("--theme", help="inline JSON theme tokens")
+    r.add_argument("--list", nargs="+", help="frame numbers or ranges, e.g. 120 400-430")
+    r.add_argument("--quiet", action="store_true")
+    r.set_defaults(fn=cmd_render)
+
+    c = sub.add_parser("compose", help="frames + voice → MP4")
+    c.add_argument("--frames", default="work/frames/frames")
+    c.add_argument("--voice", default="work/audio/voice.wav")
+    c.add_argument("--out", default="out.mp4")
+    c.add_argument("--timeline")
+    c.add_argument("--total", type=float)
+    c.add_argument("--fps", type=int, default=24)
+    c.add_argument("--bgm")
+    c.add_argument("--bgm-db", type=float, default=-26)
+    c.add_argument("--crf", type=int, default=18)
+    c.add_argument("--pattern", default="f%05d.jpg")
+    c.add_argument("--start", type=int, default=0, help="first frame number (blender starts at 1)")
+    c.set_defaults(fn=cmd_compose)
+
+    q = sub.add_parser("qc", help="spec / level / sample-frame check")
+    q.add_argument("video")
+    q.add_argument("--frames-out", default="work/qc")
+    q.set_defaults(fn=cmd_qc)
+
+    ln = sub.add_parser("lines", help="plain script → lines.json draft")
+    ln.add_argument("text_file")
+    ln.add_argument("--out", default="lines.json")
+    ln.add_argument("--per-line", type=int, default=22)
+    ln.add_argument("--voice", default="zh-CN-YunjianNeural")
+    ln.set_defaults(fn=cmd_lines)
+    return p
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    a = parser.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
