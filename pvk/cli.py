@@ -71,6 +71,8 @@ def cmd_tts(a) -> int:
 
 
 def cmd_audit(a) -> int:
+    # None means "use audit.DEFAULTS", so the gate has one source of truth
+    # instead of argparse shipping a second, silently stale copy of it.
     res = audit_mod.audit(a.timeline, per_line=a.per_line, max_chars=a.max_chars,
                           min_rate=a.min_rate, max_rate=a.max_rate)
     return audit_mod.report(res)
@@ -138,10 +140,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     au = sub.add_parser("audit", help="rate / length / wrap / gap gate")
     au.add_argument("timeline")
-    au.add_argument("--per-line", type=int, default=14)
-    au.add_argument("--max-chars", type=int, default=22)
-    au.add_argument("--min-rate", type=float, default=3.6)
-    au.add_argument("--max-rate", type=float, default=6.2)
+    au.add_argument("--per-line", type=int, default=None)
+    au.add_argument("--max-chars", type=int, default=None)
+    au.add_argument("--min-rate", type=float, default=None)
+    au.add_argument("--max-rate", type=float, default=None)
     au.set_defaults(fn=cmd_audit)
 
     r = sub.add_parser("render", help="scene.js → JPEG frames")

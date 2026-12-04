@@ -13,9 +13,54 @@ from pathlib import Path
 
 CJK = re.compile(r"[\u3400-\u9fff]")
 
+# A latin token is read far faster than its glyph count suggests: "AgentCore"
+# is 9 characters but three spoken beats. Counting raw length made every
+# mixed-script line look like it was delivered at 8 chars/s when the reader
+# was actually moving at a normal pace, and made the subtitle wrap test
+# reserve nine CJK-widths for one word. So: beats for pacing, display width
+# for wrapping, and neither of them is len().
+LATIN = re.compile(r"[A-Za-z]+")
+DIGIT = re.compile(r"\d+")
+PUNCT = "，。！？；：、（）「」『』“”‘’…—·,.!?;:()[]\"'"
+
+
+def _units(text: str) -> float:
+    """Spoken beats: one CJK char = 1, one latin token ~= 0.4 glyphs, one digit = 1."""
+    total = 0.0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in PUNCT or ch.isspace():
+            i += 1
+            continue
+        m = LATIN.match(text, i)
+        if m:
+            word = m.group()
+            total += max(1.0, len(word) * 0.4)
+            i = m.end()
+            continue
+        m = DIGIT.match(text, i)
+        if m:
+            total += len(m.group())
+            i = m.end()
+            continue
+        total += 1.0
+        i += 1
+    return total
+
+
+def _width(text: str) -> float:
+    """Subtitle display width: a CJK glyph is two latin cells, a latin char one."""
+    return sum(2.0 if CJK.match(c) else 1.0 for c in text)
+
 DEFAULTS = {
-    "min_rate": 3.6,
-    "max_rate": 6.2,
+    # Recalibrated for spoken-beat units (see _units): three accepted
+    # scripts measured 3.40–3.89 mean, 1.97–4.89 extremes. A line under 2.6
+    # is a fragment; over 5.2 is the reader rushing. Raw char/s thresholds
+    # do not transfer to mixed Chinese/latin copy.
+    "min_rate": 2.6,
+    "max_rate": 5.2,
     "max_chars": 22,
     "per_line": 14,
     "max_rows": 2,
@@ -24,9 +69,6 @@ DEFAULTS = {
 }
 
 
-def _units(text: str) -> int:
-    """Character count where a latin word counts as roughly one glyph unit."""
-    return len(re.sub(r"\s+", "", text))
 
 
 def _rows(text: str, per_line: int) -> list[str]:
@@ -59,21 +101,21 @@ def audit(timeline_path: str | Path, **kw) -> dict:
 
         if rate > cfg["max_rate"]:
             issues.append({"level": "FAIL", "line": idx, "kind": "too-fast",
-                           "detail": f"{rate:.2f} chars/s", "text": e["text"]})
+                           "detail": f"{rate:.2f} beats/s", "text": e["text"]})
         elif rate < cfg["min_rate"]:
             issues.append({"level": "WARN", "line": idx, "kind": "too-slow",
-                           "detail": f"{rate:.2f} chars/s", "text": e["text"]})
+                           "detail": f"{rate:.2f} beats/s", "text": e["text"]})
 
         if chars > cfg["max_chars"]:
             issues.append({"level": "FAIL", "line": idx, "kind": "long-line",
-                           "detail": f"{chars} chars", "text": e["text"]})
+                           "detail": f"{chars:.0f} beats", "text": e["text"]})
 
         # The renderer wraps on punctuation and merges the overflow into the
         # last row, so a total-length test is the honest one: if two rows of
         # `per_line` cannot hold the line, it really will not fit.
-        if len(_units(e["text"])) > cfg["per_line"] * cfg["max_rows"]:
+        if _width(e["text"]) > cfg["per_line"] * cfg["max_rows"] * 2:
             issues.append({"level": "WARN", "line": idx, "kind": "subtitle-rows",
-                           "detail": "%d chars > %dx%d" % (len(_units(e["text"])), cfg["max_rows"], cfg["per_line"]),
+                           "detail": "%d w > %dx%d" % (_width(e["text"]), cfg["max_rows"], cfg["per_line"]),
                            "text": e["text"]})
 
         if idx + 1 < len(lines):

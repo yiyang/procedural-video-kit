@@ -124,14 +124,22 @@
     for (const p of parts) {
       if (visualLen(cur + p) > perLine && cur) push();
       if (!cur && visualLen(p) > perLine) {
-        // a single over-long clause: chop it
+        // A single over-long clause. Break at a space between words first —
+        // hard-chopping "Context Ontology Accelerator" into "Accel/erator"
+        // is the kind of thing a viewer reads as a typo. Mid-word only when
+        // one token alone cannot fit.
         let buf = "";
+        let lastSpace = -1;
         for (const ch of p) {
           if (visualLen(buf + ch) > perLine) {
-            rows.push(buf);
-            buf = "";
+            let cut = buf.length;
+            if (lastSpace > 0 && lastSpace > buf.length * 0.45) cut = lastSpace;
+            rows.push(buf.slice(0, cut).trim());
+            buf = buf.slice(cut).trim();
+            lastSpace = -1;
           }
           buf += ch;
+          if (ch === " ") lastSpace = buf.length - 1;
         }
         cur = buf;
         continue;
