@@ -176,7 +176,7 @@ def render(
     timeline_path: str | os.PathLike | None = None,
     quality: int = 92,
     frames: list[int] | None = None,
-    bg: str = "#101010",
+    bg: str | None = None,
     theme: dict | None = None,
     workers: int = 1,
     verbose: bool = True,
@@ -197,6 +197,8 @@ def render(
     if total is None:
         raise SystemExit("need --total (seconds) or a --timeline that carries total")
 
+    if bg is None:
+        bg = (theme or {}).get("bg") or "#101010"
     build = prepare(scene_dir, out_dir, backend, width, height, fps, bg, theme or {}, timeline)
     srv, url = serve(build)
 

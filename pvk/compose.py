@@ -35,6 +35,19 @@ def compose(
         n = len(list(frames_dir.glob("*.jpg")))
         total = n / fps
 
+    # A single missing frame makes ffmpeg's image2 demuxer stop silently, so
+    # the film comes out short with no error. Check the sequence first.
+    if "%" in pattern:
+        want = int(round(total * fps))
+        gap = [i for i in range(start, start + want) if not (frames_dir / (pattern % i)).exists()]
+        if gap:
+            head = ", ".join(str(i) for i in gap[:6])
+            tail = "" if len(gap) <= 6 else f" ... (+{len(gap) - 6} more)"
+            raise SystemExit(
+                f"{len(gap)} frame(s) missing under {frames_dir} starting at {head}{tail}; "
+                f"re-render those before composing."
+            )
+
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-framerate", str(fps), "-start_number", str(start),
            "-i", str(frames_dir / pattern),

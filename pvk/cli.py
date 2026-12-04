@@ -156,7 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--total", type=float)
     r.add_argument("--timeline")
     r.add_argument("--quality", type=int, default=92)
-    r.add_argument("--bg", default="#101010")
+    r.add_argument("--bg", default=None,
+                   help="plate colour; falls back to theme.bg, then #101010")
     r.add_argument("--theme", help="inline JSON theme tokens")
     r.add_argument("--list", nargs="+", help="frame numbers or ranges, e.g. 120 400-430")
     r.add_argument("--workers", type=int, default=1, help="parallel browser processes")
