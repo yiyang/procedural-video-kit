@@ -86,16 +86,38 @@ def normalize_pitch(p: str | float | int | None) -> str:
 
 
 # ------------------------------------------------------------------ synthesis
-async def _edge_save(text: str, voice: str, rate: str, pitch: str, dst: Path) -> None:
+async def _edge_save(text: str, voice: str, rate: str, pitch: str, dst: Path) -> list[dict]:
+    """Synthesise one line, keeping the per-word timing edge-tts streams.
+
+    edge-tts defaults to `boundary="SentenceBoundary"`, so a plain `save()`
+    hands back audio with no cue points inside the line: every later stage
+    can only see "this sentence starts at 12.4s", never which syllable lands
+    at 12.9s. Subtitles then get folded by guessed width and scene beats get
+    rounded to the sentence — the coarse granularity shows up much later as
+    chopped English words and sentences split apart to fit pacing.
+    """
     import edge_tts
 
     last = None
     for attempt in range(4):
         try:
-            c = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
-            await c.save(str(dst))
-            if dst.exists() and dst.stat().st_size > 0:
-                return
+            words: list[dict] = []
+            buf = bytearray()
+            c = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary")
+            async for ch in c.stream():
+                if ch["type"] == "audio":
+                    buf += ch["data"]
+                elif ch["type"] == "WordBoundary":
+                    # offset/duration arrive in 100ns ticks, measured from the
+                    # start of this clip's own audio.
+                    words.append({
+                        "t": round(ch["offset"] / 1e7, 3),
+                        "d": round(ch["duration"] / 1e7, 3),
+                        "w": ch["text"],
+                    })
+            if buf:
+                dst.write_bytes(bytes(buf))
+                return words
         except Exception as e:  # network hiccups are common and transient
             last = e
             await asyncio.sleep(1.5 * (attempt + 1))
@@ -161,13 +183,30 @@ def build(
                 voice_i = ln.get("voice") or voice
                 # Cache key covers the voice AND the prosody: changing speed must
                 # invalidate the clip, otherwise the timeline lies about timing.
-                key = hashlib.md5(f"{voice_i}|{rate}|{pitch}|{t}".encode()).hexdigest()[:8]
+                key = hashlib.md5(f"{voice_i}|{rate}|{pitch}|wb1|{t}".encode()).hexdigest()[:8]
                 mp3 = clips_dir / f"{ln['i']:03d}_{key}.mp3"
                 wav = clips_dir / f"{ln['i']:03d}_{key}.wav"
-                if not wav.exists():
-                    await _edge_save(t, voice_i, rate, pitch, mp3)
+                cue = clips_dir / f"{ln['i']:03d}_{key}.words.json"
+                # A wav without its cue file predates word boundaries (or the
+                # sidecar was lost). Re-synthesise rather than silently
+                # degrading that line to sentence granularity.
+                if not (wav.exists() and cue.exists()):
+                    words = await _edge_save(t, voice_i, rate, pitch, mp3)
                     to_wav(mp3, wav)
                     mp3.unlink(missing_ok=True)
+                    cue.write_text(json.dumps(words, ensure_ascii=False, separators=(",", ":")),
+                                   encoding="utf-8")
+                    ln["_words"] = words
+                else:
+                    ln["_words"] = json.loads(cue.read_text(encoding="utf-8"))
+                    # keep the cache honest when the cue file is empty
+                    if not ln["_words"]:
+                        words = await _edge_save(t, voice_i, rate, pitch, mp3)
+                        to_wav(mp3, wav)
+                        mp3.unlink(missing_ok=True)
+                        cue.write_text(json.dumps(words, ensure_ascii=False, separators=(",", ":")),
+                                       encoding="utf-8")
+                        ln["_words"] = words
                 ln["_wav"] = wav
         asyncio.run(all_lines())
     elif backend == "silent":
@@ -195,7 +234,8 @@ def build(
             gap = gap_min + (gap_max - gap_min) * min(1.0, count_units(ln["text"]) / 26)
         start = cursor
         end = start + dur
-        entries.append({
+        cues = ln.get("_words") or []
+        entry = {
             "i": k,
             "text": ln["text"],
             "speaker": ln.get("speaker"),
@@ -203,7 +243,14 @@ def build(
             "start": round(start, 3),
             "end": round(end, 3),
             "dur": round(dur, 3),
-        })
+        }
+        if cues:
+            # Absolute times on the film clock, plus `lead`: how long this
+            # line stays silent after its cue starts. A line can begin at
+            # 12.4s and not make a sound until 12.5s.
+            entry["lead"] = round(cues[0]["t"], 3)
+            entry["words"] = [{"t": round(start + c["t"], 3), "d": c["d"], "w": c["w"]} for c in cues]
+        entries.append(entry)
         cursor = end + gap
 
     # --------------------------------------------------------------- concat
