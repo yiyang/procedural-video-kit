@@ -39,7 +39,7 @@
 ## 五分钟跑通
 
 ```bash
-git clone <this-repo> && cd procedural-video-kit
+git clone https://github.com/yiyang/procedural-video-kit && cd procedural-video-kit
 pip install -e ".[dev]"          # edge-tts + playwright
 playwright install chromium      # 只装浏览器，不用 key
 
