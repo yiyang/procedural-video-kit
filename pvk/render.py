@@ -9,6 +9,7 @@ processes without touching the timeline.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -93,6 +94,77 @@ def prepare(
     return build
 
 
+
+def _launch_opts() -> dict:
+    chrome = find_chromium()
+    opts = {
+        "headless": True,
+        "args": [
+            "--disable-dev-shm-usage",
+            "--no-sandbox",
+            "--use-gl=angle",
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
+        ],
+    }
+    if chrome:
+        opts["executable_path"] = chrome
+    return opts
+
+
+def _render_range(job) -> int:
+    """Render one contiguous slice of frames in its own browser.
+
+    Every frame is an absolute function of t, so a slice is independent of
+    every other slice: no ordering, no shared state, no seams.
+    """
+    from playwright.sync_api import sync_playwright
+
+    url, todo, out, width, height, fps, quality, verbose, capture = job
+    out = Path(out)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(**_launch_opts())
+        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+        page.goto(url, wait_until="load")
+        page.wait_for_function("() => typeof window.renderFrame === 'function'")
+        page.evaluate("() => window.renderFrame(0)")
+        page.wait_for_timeout(120)
+        for i in todo:
+            page.evaluate("(t) => window.renderFrame(t)", i / fps)
+            dst = out / f"f{i:05d}.jpg"
+            if capture:
+                # Pull pixels straight off the canvas: one JS round-trip instead
+                # of a full-page compositor screenshot.
+                data = page.evaluate("(q) => window.captureFrame(q)", quality / 100)
+                dst.write_bytes(base64.b64decode(data.split(",", 1)[1]))
+            else:
+                page.screenshot(type="jpeg", quality=quality,
+                                clip={"x": 0, "y": 0, "width": width, "height": height},
+                                path=str(dst))
+        browser.close()
+    return len(todo)
+
+
+def _render_parallel(url, todo, frames_dir, width, height, fps, quality, workers, verbose, capture) -> int:
+    """Split the range across processes. Useful only when cores are idle."""
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+
+    ctx = mp.get_context("spawn")
+    n = max(2, min(workers, len(todo)))
+    chunks = [todo[k::n] for k in range(n)]  # interleaved, so every worker sees the whole timeline
+    jobs = [(url, c, str(frames_dir), width, height, fps, quality, False, capture) for c in chunks if c]
+    total = 0
+    t0 = time.time()
+    with ProcessPoolExecutor(max_workers=len(jobs), mp_context=ctx) as ex:
+        for fut in [ex.submit(_render_range, j) for j in jobs]:
+            total += fut.result()
+            if verbose:
+                el = time.time() - t0
+                print(f"  {total}/{len(todo)}  {el:.1f}s  {total / el:.1f} fps", flush=True)
+    return total
+
+
 def render(
     scene_dir: str | os.PathLike,
     out_dir: str | os.PathLike,
@@ -106,6 +178,7 @@ def render(
     frames: list[int] | None = None,
     bg: str = "#101010",
     theme: dict | None = None,
+    workers: int = 1,
     verbose: bool = True,
 ) -> int:
     from playwright.sync_api import sync_playwright
@@ -130,45 +203,15 @@ def render(
     todo = frames if frames else list(range(int(round(total * fps))))
     todo.sort()
 
-    chrome = find_chromium()
-    launch = {"headless": True}
-    if chrome:
-        launch["executable_path"] = chrome
-    launch["args"] = [
-        "--disable-dev-shm-usage",
-        "--no-sandbox",
-        "--use-gl=angle",
-        "--use-angle=swiftshader",
-        "--enable-unsafe-swiftshader",
-    ]
-
     t0 = time.time()
     done = 0
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(**launch)
-            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
-            page.goto(url, wait_until="load")
-            page.wait_for_function("() => typeof window.renderFrame === 'function'")
-            # fonts and any first-paint warm-up
-            page.evaluate("() => window.renderFrame(0)")
-            page.wait_for_timeout(150)
-
-            for i in todo:
-                t = i / fps
-                page.evaluate("(t) => window.renderFrame(t)", t)
-                dst = frames_dir / f"f{i:05d}.jpg"
-                page.screenshot(
-                    type="jpeg",
-                    quality=quality,
-                    clip={"x": 0, "y": 0, "width": width, "height": height},
-                    path=str(dst),
-                )
-                done += 1
-                if verbose and done % 200 == 0:
-                    el = time.time() - t0
-                    print(f"  {done}/{len(todo)}  {el:.1f}s  {done / el:.1f} fps", flush=True)
-            browser.close()
+        if workers > 1 and len(todo) > 8:
+            done = _render_parallel(url, todo, frames_dir, width, height, fps, quality,
+                                    workers, verbose, backend == "canvas")
+        else:
+            done = _render_range((url, todo, str(frames_dir), width, height, fps, quality, verbose,
+                                  backend == "canvas"))
     finally:
         srv.shutdown()
 

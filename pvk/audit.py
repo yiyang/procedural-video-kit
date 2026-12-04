@@ -68,9 +68,12 @@ def audit(timeline_path: str | Path, **kw) -> dict:
             issues.append({"level": "FAIL", "line": idx, "kind": "long-line",
                            "detail": f"{chars} chars", "text": e["text"]})
 
-        if len(_rows(e["text"], cfg["per_line"])) > cfg["max_rows"]:
+        # The renderer wraps on punctuation and merges the overflow into the
+        # last row, so a total-length test is the honest one: if two rows of
+        # `per_line` cannot hold the line, it really will not fit.
+        if len(_units(e["text"])) > cfg["per_line"] * cfg["max_rows"]:
             issues.append({"level": "WARN", "line": idx, "kind": "subtitle-rows",
-                           "detail": ">%d rows at %d chars" % (cfg["max_rows"], cfg["per_line"]),
+                           "detail": "%d chars > %dx%d" % (len(_units(e["text"])), cfg["max_rows"], cfg["per_line"]),
                            "text": e["text"]})
 
         if idx + 1 < len(lines):

@@ -90,7 +90,7 @@ def cmd_render(a) -> int:
     render_mod.render(
         a.scene, a.out, backend=a.backend, width=a.width, height=a.height, fps=a.fps,
         total=a.total, timeline_path=a.timeline, quality=a.quality, frames=frames,
-        bg=a.bg, theme=theme, verbose=not a.quiet,
+        bg=a.bg, theme=theme, workers=a.workers, verbose=not a.quiet,
     )
     return 0
 
@@ -157,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--bg", default="#101010")
     r.add_argument("--theme", help="inline JSON theme tokens")
     r.add_argument("--list", nargs="+", help="frame numbers or ranges, e.g. 120 400-430")
+    r.add_argument("--workers", type=int, default=1, help="parallel browser processes")
     r.add_argument("--quiet", action="store_true")
     r.set_defaults(fn=cmd_render)
 
