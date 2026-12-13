@@ -6,8 +6,37 @@
 
 ```
 稿子 ──► 逐句配音 ──► 精确时间轴 ──► 逐帧画面 ──► MP4 + SRT
-         edge-tts        timeline.json     canvas/svg/three     ffmpeg
+         edge / 火山      timeline.json     canvas/svg/three     ffmpeg
 ```
+
+**先配音，后配画。** 画面时间全部从时间轴里取，不写死秒数。完整顺序见 [`docs/tts-first.md`](docs/tts-first.md)。
+
+## 配音：两个 backend
+
+| backend | 适用 | 说明 |
+|---|---|---|
+| `edge` | 草稿、没 key | 免费神经语音，零配置 |
+| `volc` | 正式交付 | 火山引擎 Seed TTS 3.0：音色像真人、支持情绪、同一次流式响应里带**字词级对齐** |
+| `silent` | CI / 离线 | 只算时长，不合成 |
+
+```bash
+export VOLC_API_KEY=...
+pvk tts lines.json --out work/audio --backend volc \
+    --voice multi_male_m191_v3_uranus_bigtts --speed 1.12 --srt work/cut.srt
+```
+
+volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
+
+## 其他文档
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/tts-first.md`](docs/tts-first.md) | 基于 TTS 配画的制作顺序、内容密度怎么来 |
+| [`docs/volc-tts.md`](docs/volc-tts.md) | 火山 TTS 协议、音色表、常见错误 |
+| [`docs/commentary.md`](docs/commentary.md) | 影视解读：静音解说 + 反应镜头 |
+| [`docs/music.md`](docs/music.md) | numpy 程序化配乐 + 卡点元数据 |
+| [`docs/pitfalls.md`](docs/pitfalls.md) | PVK 短板、用法教训、环境差异、检查清单 |
+| [`docs/reproduce.md`](docs/reproduce.md) | 复现旧片 |
 
 ## 为什么不用 AI 生图
 
@@ -17,7 +46,49 @@
 2. **文字会糊。** 图表标题、坐标轴、时间标注，要的是可读的真文本，不是"看起来像字"的笔画。矢量文本随便放大都清晰。
 3. **边界会错。** 历史地图上一条国界错位，不是画质问题，是立场问题。地图数据必须是你自己提供的、核对过的数据源，不能让模型凭空补。
 
-代价也要说清楚：这套东西**画不出写实照片**。需要实景照片时，自己去拿有授权的素材，放进 `assets/`。
+代价也要说清楚：这套东西**画不出写实照片**。需要真实影像时用 `yt-dlp` 去取现成的纪录片和档案片段，照片用图搜拿原图，自绘只负责地图与图解。
+
+## 素材从哪来
+
+仓库不附带抓取实现，素材自己用 `yt-dlp` + `ffmpeg` 取：
+
+```bash
+yt-dlp "<url>" -o work/clips/ep.mp4                              # 取正片
+ffmpeg -ss 310 -t 12 -i work/clips/ep.mp4 -vf "crop=500:330:140:60" \
+       -q:v 3 work/clips/A/%03d.jpg                              # 抽帧（先确认一帧的裁切框）
+ffmpeg -pattern_type glob -i 'work/clips/A/*.jpg' -vf "scale=300:-1,tile=6x5" \
+       -frames:v 1 work/sheet.jpg                                # 接触表挑镜头
+```
+
+| 站点 | 匿名 | 登录 | 备注 |
+|---|---|---|---|
+| B 站 | 480p | 1080p | 机房 IP 直接抓网页会 412；**匿名流没有音轨**，要原声另取 `dash.audio` 合流 |
+| 抖音 | 拿不到 | 也要签名 | 缺 `msToken`/`X-Bogus`，人工导出 |
+| YouTube 等 | 按站点 | cookies 可提 | `yt-dlp` 直接可用 |
+
+电视台播出带带台标/二维码/字幕条，别整幅铺——裁主体、底部渐变压黑、角标块盖住，做成"档案照片卡"。
+
+## 栏目 LOGO
+
+仓库**不附带** LOGO（`assets/` 是栏目自己的品牌资产）。把自己的 PNG 放进 `assets/logo.png`（白版）和 `assets/logo_dark.png`（深墨版），`pvk render` 就会叠在每帧右上角；文件不存在就干净地不叠，不会报错。
+
+`--logo-tone auto` 按底色亮度自动选，`--logo auto|on|off`、`--logo-w 190` 可调；`--backend html` 复现旧片时默认关，因为旧页面自己会画。
+
+## 素材抓取
+
+仓库**不附带** `pvk/material.py`（B 站匿名抓取实现）和 `docs/materials.md`。`pvk fetch / frames / sheet / bili / compare` 这几个子命令在缺失时会给出明确提示而不是崩溃。要用的话自己实现一个 `pvk/material.py`，或者直接用 `yt-dlp`。
+
+## 复现旧片
+
+2025 年那批 HTML 模板片（ep02–ep14）不用重写画面，直接驱它自己的页面：
+
+```bash
+pvk render work/ep02 --backend html --html work/ep02/render_final.html \
+    --out work/regress/ep02 --timeline work/ep02/timeline.json
+pvk compare work/regress/ep02/frames 旧片.mp4 --every 300      # PSNR 验收
+```
+
+见 [`docs/reproduce.md`](docs/reproduce.md)。
 
 ## 三种画面语法
 
@@ -70,6 +141,7 @@ pvk lines script.md --out lines.json       # 按标点自动切
 
 ```bash
 pvk tts lines.json --out work/audio --speed 1.15 --srt work/cut.srt
+# 正式交付换火山：--backend volc --voice multi_male_m191_v3_uranus_bigtts
 ```
 
 **3. 体检。** 这一步拦掉的是"听起来累"的片子，不是错别字：
@@ -131,9 +203,10 @@ pvk qc out.mp4
 ## 目录
 
 ```
-pvk/            Python 流水线：tts · audit · render · compose · qc
-runtime/        kit.js（帧时钟 + 绘图协议 + 字幕）+ figures.js（三种画面语法）
+pvk/            Python 流水线：tts · volc · audit · render · compose · qc · material
+runtime/        kit.js（帧时钟 + 绘图协议 + 字幕 + 覆盖率自检）+ figures.js（三种画面语法）
 templates/      canvas / svg / three 三种薄壳
+tools/          commentary_build.py（影视解读逐句切镜头）· cover.py（3:4 封面）
 blender/        bpy 场景模板（实验性）
 examples/hello  12 句、5 幕的完整示例
 ```

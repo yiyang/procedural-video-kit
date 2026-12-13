@@ -119,7 +119,11 @@ def audit(timeline_path: str | Path, **kw) -> dict:
                            "text": e["text"]})
 
         if idx + 1 < len(lines):
-            gap = lines[idx + 1]["start"] - e["end"]
+            # Measure the pause from where the voice actually stops. Neural
+            # TTS clips carry trailing silence, so `end` (end of file) reports
+            # a gap that is not there — and can even come out negative.
+            e_end = e.get("spk_end", e["end"])
+            gap = lines[idx + 1]["start"] - e_end
             if gap < cfg["min_gap"]:
                 issues.append({"level": "WARN", "line": idx, "kind": "no-breath",
                                "detail": f"{gap:.2f}s", "text": e["text"]})
@@ -130,7 +134,7 @@ def audit(timeline_path: str | Path, **kw) -> dict:
     summary = {
         "lines": len(lines),
         "total": tl.get("total"),
-        "speech": round(sum(e["end"] - e["start"] for e in lines), 2),
+        "speech": round(sum(e.get("spk_end", e["end"]) - e["start"] for e in lines), 2),
         "mean_rate": round(sum(rates) / max(len(rates), 1), 2),
         "min_rate": round(min(rates), 2) if rates else 0,
         "max_rate": round(max(rates), 2) if rates else 0,

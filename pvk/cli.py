@@ -13,6 +13,53 @@ from . import compose as compose_mod
 from . import render as render_mod
 from . import tts as tts_mod
 
+try:
+    from . import material as mat_mod
+except ImportError:  # yt-dlp / pillow not installed, or a trimmed checkout
+    mat_mod = None
+
+
+def _need_material() -> int:
+    if mat_mod is None:
+        print("素材抓取不可用：需要 pip install yt-dlp pillow，且仓库里要有 pvk/material.py。",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_fetch(a) -> int:
+    if (r := _need_material()):
+        return r
+    if a.list:
+        return mat_mod.list_formats(a.url, a.cookies)
+    return mat_mod.fetch(a.url, a.out, a.max_h, a.cookies, a.format)
+
+
+def cmd_frames(a) -> int:
+    if (r := _need_material()):
+        return r
+    return mat_mod.frames(a.video, a.out, a.crop, a.start, a.dur, a.rate, a.limit, a.width)
+
+
+def cmd_sheet(a) -> int:
+    if (r := _need_material()):
+        return r
+    return mat_mod.sheet(a.folder, a.out, a.cols, a.cell, a.every)
+
+
+def cmd_bili(a) -> int:
+    if (r := _need_material()):
+        return r
+    if a.query:
+        return mat_mod.bili_search(a.query, a.page, a.limit)
+    return mat_mod.bili_fetch(a.bvid, a.out, a.max_h, a.page, a.sessdata, a.quality, a.audio)
+
+
+def cmd_compare(a) -> int:
+    if (r := _need_material()):
+        return r
+    return mat_mod.compare(a.frames, a.video, a.every, a.limit, a.fps)
+
 
 def cmd_doctor(a) -> int:
     print("procedural-video-kit · doctor")
@@ -28,7 +75,8 @@ def cmd_doctor(a) -> int:
     line("ffmpeg", ff or "missing", bool(ff))
     if ff:
         enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
-        line("libx264", "present" if "libx264" in enc else "MISSING (install ffmpeg with x264)", "libx264" in enc)
+        h264 = "libx264" in enc or "libopenh264" in enc
+        line("h264 enc", "libx264" if "libx264" in enc else ("libopenh264" if "libopenh264" in enc else "MISSING"), h264)
 
     chrome = render_mod.find_chromium()
     line("chromium", chrome or "missing -> set PVK_CHROMIUM", bool(chrome))
@@ -44,6 +92,11 @@ def cmd_doctor(a) -> int:
     except Exception:
         line("edge-tts", "pip install edge-tts", False)
 
+    import os as _os
+    has_key = bool(_os.environ.get("VOLC_API_KEY") or _os.environ.get("PVK_VOLC_API_KEY"))
+    line("volc tts", "key set" if has_key else "no key (export VOLC_API_KEY=...) — edge still works",
+         True)
+
     for name, path in (("blender", shutil.which("blender")),
                        ("blender", "/opt/blender/blender")):
         if path and Path(path).exists():
@@ -52,6 +105,9 @@ def cmd_doctor(a) -> int:
             break
     else:
         print("  -   blender       not found (only needed for the blender backend)")
+
+    ytd = shutil.which("yt-dlp")
+    line("yt-dlp", ytd or "pip install -U yt-dlp  (素材抓取)", bool(ytd))
 
     fonts = Path("/usr/share/fonts/opentype/noto")
     line("CJK font", "noto" if fonts.exists() else "check --font flag", True)
@@ -63,6 +119,7 @@ def cmd_tts(a) -> int:
     tl = tts_mod.build(
         a.lines, a.out, voice=a.voice, backend=a.backend, speed=a.speed,
         head=a.head, gap_min=a.gap_min, gap_max=a.gap_max, cps=a.cps, fps=a.fps,
+        api_key=a.api_key, emotion=a.emotion,
     )
     if a.srt:
         tts_mod.make_srt(tl, a.srt, per_line=a.per_line)
@@ -93,6 +150,10 @@ def cmd_render(a) -> int:
         a.scene, a.out, backend=a.backend, width=a.width, height=a.height, fps=a.fps,
         total=a.total, timeline_path=a.timeline, quality=a.quality, frames=frames,
         bg=a.bg, theme=theme, workers=a.workers, verbose=not a.quiet,
+        # These five were declared on the parser but never reached render(),
+        # so --logo off / --wait / --html silently did nothing.
+        html=a.html, wait_ms=a.wait, logo=a.logo, logo_w=a.logo_w, logo_tone=a.logo_tone,
+        check=not a.no_check,
     )
     return 0
 
@@ -123,11 +184,60 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("doctor", help="check ffmpeg / chromium / playwright / tts / blender")
     d.set_defaults(fn=cmd_doctor)
 
+    fe = sub.add_parser("fetch", help="yt-dlp: probe formats or grab real footage")
+    fe.add_argument("url")
+    fe.add_argument("--out", default="work/clips")
+    fe.add_argument("--max-h", type=int, default=480, help="height cap; anonymous B站 tops out at 480")
+    fe.add_argument("--cookies", help="Netscape cookies.txt (SESSDATA etc.) for >480p or gated sites")
+    fe.add_argument("--format", default="", help="extra yt-dlp selector tried first, e.g. 'bv*[height<=1080]'")
+    fe.add_argument("--list", action="store_true", help="print available heights/codecs and exit")
+    fe.set_defaults(fn=cmd_fetch)
+
+    fr = sub.add_parser("frames", help="cut a time window out of a clip as JPEG stills")
+    fr.add_argument("video")
+    fr.add_argument("--out", default="work/clips/A")
+    fr.add_argument("--crop", help="W:H:X:Y in source pixels")
+    fr.add_argument("--start", type=float, default=0)
+    fr.add_argument("--dur", type=float, default=12)
+    fr.add_argument("--rate", type=float, default=0, help="fps of output; 0 = keep source rate")
+    fr.add_argument("--limit", type=int, default=0)
+    fr.add_argument("--width", type=int, default=0)
+    fr.set_defaults(fn=cmd_frames)
+
+    sh = sub.add_parser("sheet", help="contact sheet for a frame folder")
+    sh.add_argument("folder")
+    sh.add_argument("--out", default="work/sheet.jpg")
+    sh.add_argument("--cols", type=int, default=6)
+    sh.add_argument("--cell", type=int, default=300)
+    sh.add_argument("--every", type=int, default=1)
+    sh.set_defaults(fn=cmd_sheet)
+
+    bi = sub.add_parser("bili", help="search or pull bilibili straight from the web API")
+    bi.add_argument("bvid", nargs="?", help="BV号；省略则用 --query 搜索")
+    bi.add_argument("--query", help="搜索关键词，只列结果不下载")
+    bi.add_argument("--out", default="work/clips/dkz.mp4")
+    bi.add_argument("--max-h", type=int, default=480)
+    bi.add_argument("--page", type=int, default=1, help="分P序号（下载）或搜索页码")
+    bi.add_argument("--limit", type=int, default=12)
+    bi.add_argument("--quality", type=int, default=80)
+    bi.add_argument("--sessdata", help="登录 cookie，只有它能突破 480p")
+    bi.add_argument("--no-audio", dest="audio", action="store_false", default=True,
+                    help="只要画面（默认会一并取 DASH 音轨并合并，否则下下来是哑片）")
+    bi.set_defaults(fn=cmd_bili)
+
+    cp = sub.add_parser("compare", help="re-rendered frames vs shipped MP4 (PSNR)")
+    cp.add_argument("frames")
+    cp.add_argument("video")
+    cp.add_argument("--every", type=int, default=300)
+    cp.add_argument("--limit", type=int, default=12)
+    cp.add_argument("--fps", type=float, default=24, help="fps the frame sequence was rendered at")
+    cp.set_defaults(fn=cmd_compare)
+
     t = sub.add_parser("tts", help="per-line synthesis + exact timeline")
     t.add_argument("lines", help="lines.json (strings, [text,rate,pitch] tuples, or objects)")
     t.add_argument("--out", default="work/audio")
     t.add_argument("--voice", default="zh-CN-YunjianNeural")
-    t.add_argument("--backend", default="edge", choices=["edge", "silent"])
+    t.add_argument("--backend", default="edge", choices=["edge", "volc", "silent"])
     t.add_argument("--speed", type=float, default=1.0, help="global rate multiplier, e.g. 1.15")
     t.add_argument("--head", type=float, default=0.6, help="silence before the first line")
     t.add_argument("--gap-min", type=float, default=0.22)
@@ -136,6 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--fps", type=int, default=24)
     t.add_argument("--srt")
     t.add_argument("--per-line", type=int, default=14, help="subtitle chars per row for the SRT")
+    t.add_argument("--api-key", help="volc: API key (default reads $VOLC_API_KEY)")
+    t.add_argument("--emotion", help="volc: happy|sad|angry|surprised|fearful|disgusted|calm|serious")
     t.set_defaults(fn=cmd_tts)
 
     au = sub.add_parser("audit", help="rate / length / wrap / gap gate")
@@ -149,7 +261,14 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("render", help="scene.js → JPEG frames")
     r.add_argument("scene", help="directory holding scene.js")
     r.add_argument("--out", default="work/frames")
-    r.add_argument("--backend", default="canvas", choices=["canvas", "svg", "three"])
+    r.add_argument("--backend", default="canvas", choices=["canvas", "svg", "three", "html"])
+    r.add_argument("--html", help="html backend: page exposing renderFrame(t), default <scene>/render_final.html")
+    r.add_argument("--logo", default="auto", choices=["auto", "on", "off"],
+                   help="栏目 LOGO：auto=新场景开、html 复现关；on 强制叠加")
+    r.add_argument("--logo-w", type=int, default=190)
+    r.add_argument("--logo-tone", default="auto", choices=["auto", "light", "dark"],
+                   help="auto 按 --bg 亮度选白版或深墨版")
+    r.add_argument("--wait", type=int, default=800, help="ms to warm up before the first frame (JS Image assets)")
     r.add_argument("--width", type=int, default=1080)
     r.add_argument("--height", type=int, default=1920)
     r.add_argument("--fps", type=int, default=24)
@@ -161,6 +280,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--theme", help="inline JSON theme tokens")
     r.add_argument("--list", nargs="+", help="frame numbers or ranges, e.g. 120 400-430")
     r.add_argument("--workers", type=int, default=1, help="parallel browser processes")
+    r.add_argument("--no-check", action="store_true",
+                   help="skip the pre-render coverage check (gaps in the timeline)")
     r.add_argument("--quiet", action="store_true")
     r.set_defaults(fn=cmd_render)
 

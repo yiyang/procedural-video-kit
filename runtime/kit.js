@@ -43,6 +43,7 @@
     theme: {},
     scenes: [],
     subs: [],
+    subsHidden: false,
     layers: [],
     D: null,
   };
@@ -62,6 +63,10 @@
       order: spec.order == null ? 0 : spec.order,
       draw: spec.draw,
       layer: spec.layer || "main", // main | under | over
+      // `sec` is a free-form chapter label. The renderer never reads it, but
+      // PVK.coverage() groups by it so a missing chapter is easy to spot.
+      sec: spec.sec == null ? null : spec.sec,
+      name: spec.name || null,
     });
     return PVK;
   };
@@ -81,8 +86,24 @@
     return PVK;
   };
 
+  /**
+   * Turn the built-in subtitle painter off and draw your own.
+   *
+   * `PVK.setSubtitles([])` also works, but it reads like "there are no
+   * subtitles". When a scene wants word-level karaoke, phrase-level cues from
+   * a TTS alignment, or a caption box with its own layout, say so explicitly:
+   * the template has already called loadTimeline() by the time scene.js runs,
+   * so the two painters will otherwise both draw and ghost on top of each
+   * other.
+   */
+  PVK.hideSubtitles = function () {
+    state.subsHidden = true;
+    return PVK;
+  };
+
   PVK.loadTimeline = function (tl) {
     if (!tl) return PVK;
+    state.timeline = tl;
     if (tl.lines) {
       PVK.setSubtitles(
         tl.lines.map((l) => ({
@@ -95,6 +116,53 @@
     }
     if (tl.total) state.total = tl.total;
     return PVK;
+  };
+
+  /* --------------------------------------------------- timeline lookups */
+
+  /**
+   * The line being spoken at time t, or null. Timelines from different TTS
+   * backends name the index differently (`i` from pvk tts, `idx` from the
+   * volc scripts), so accept both.
+   */
+  PVK.lineAt = function (t, tl) {
+    const lines = ((tl || state.timeline) || {}).lines || [];
+    for (const l of lines) if (t >= l.start && t < l.end) return l;
+    return null;
+  };
+
+  /**
+   * Word-level cue lookup: returns {line, word, index, u} for the word being
+   * spoken at t, where u is 0→1 progress through that word. Use it to drive
+   * karaoke-style highlighting or to fire a beat on a specific syllable —
+   * this is the whole reason the TTS backends keep per-word alignment.
+   */
+  PVK.wordAt = function (t, tl) {
+    const l = PVK.lineAt(t, tl);
+    if (!l || !l.words) return null;
+    for (let i = 0; i < l.words.length; i++) {
+      const w = l.words[i];
+      const s = w.t == null ? w.s : w.t;
+      const d = w.d != null ? w.d : Math.max((w.e == null ? s : w.e) - s, 0.001);
+      if (t >= s && t < s + d) {
+        return { line: l, word: w.w != null ? w.w : w.text, index: i, u: clamp01((t - s) / d) };
+      }
+    }
+    return null;
+  };
+
+  /**
+   * Sub-phrase cue lookup for backends that group words into phrases
+   * (volc `alignment` events). Returns the group covering t, or null.
+   */
+  PVK.groupAt = function (t, tl) {
+    const lines = ((tl || state.timeline) || {}).lines || [];
+    for (const l of lines) {
+      for (const g of l.groups || []) {
+        if (t >= g.start && t < g.end + 0.12) return { line: l, group: g };
+      }
+    }
+    return null;
   };
 
   /* --------------------------------------------------------- text layout */
@@ -395,6 +463,7 @@
   };
 
   function drawSubs(D, t) {
+    if (state.subsHidden) return;
     const sub = state.subs.find((s) => t >= s.t0 && t < s.t1);
     if (!sub) return;
     const th = state.theme;
@@ -442,9 +511,13 @@
     if (!D) throw new Error("PVK.init() first");
     D.clear(state.bg);
 
-    const under = state.scenes.filter((s) => s.layer === "under" && t >= s.from && t < s.to);
-    const main = state.scenes.filter((s) => s.layer !== "over" && t >= s.from && t < s.to);
-    const over = state.scenes.filter((s) => s.layer === "over" && t >= s.from && t < s.to);
+    // Each layer is filtered by its own name. (An earlier version selected
+    // "main" as `layer !== "over"`, which also matched "under" — every
+    // background was painted twice per frame. Harmless for opaque fills,
+    // but it doubles the cost of blurred/gradient backgrounds and makes
+    // alpha-blended backgrounds visibly brighter than authored.)
+    const pick = (name) =>
+      state.scenes.filter((s) => s.layer === name && t >= s.from && t < s.to);
 
     const run = (list) =>
       list.sort((a, b) => a.order - b.order).forEach((s) => {
@@ -452,12 +525,54 @@
         s.draw(D, t, u, t - s.from);
       });
 
-    run(under);
-    run(main);
+    run(pick("under"));
+    run(pick("main"));
     drawSubs(D, t);
-    run(over);
+    run(pick("over"));
     state.layers.forEach((fn) => fn(D, t));
     return PVK;
+  };
+
+  /**
+   * Self-check before a long render: report timeline stretches that no scene
+   * covers. A gap is not always a bug (a deliberate hold is fine), but an
+   * accidental hole — a line whose scene you forgot to write — renders as a
+   * blank plate and is otherwise only caught by scrubbing the finished MP4.
+   *
+   * Returns { gaps: [{from, to, dur, lines: [idx...]}], covered, total }.
+   * Pass the timeline so holes can be attributed to the line that owns them.
+   */
+  PVK.coverage = function (tl, opts) {
+    opts = opts || {};
+    const total = (tl && tl.total) || state.total || 0;
+    const eps = opts.eps == null ? 0.05 : opts.eps;
+    const spans = state.scenes
+      .filter((s) => s.layer !== "under")
+      .map((s) => [Math.max(0, s.from), Math.min(total || s.to, s.to)])
+      .filter((s) => s[1] > s[0])
+      .sort((a, b) => a[0] - b[0]);
+
+    const gaps = [];
+    let cursor = 0;
+    for (const [a, b] of spans) {
+      if (a - cursor > eps) gaps.push([cursor, a]);
+      cursor = Math.max(cursor, b);
+    }
+    if (total && total - cursor > eps) gaps.push([cursor, total]);
+
+    const lines = (tl && tl.lines) || [];
+    return {
+      total,
+      covered: total ? +(total - gaps.reduce((n, g) => n + (g[1] - g[0]), 0)).toFixed(3) : 0,
+      gaps: gaps.map(([from, to]) => ({
+        from: +from.toFixed(3),
+        to: +to.toFixed(3),
+        dur: +(to - from).toFixed(3),
+        lines: lines
+          .filter((l) => l.end > from && l.start < to)
+          .map((l) => (l.i == null ? l.idx : l.i)),
+      })),
+    };
   };
 
   /* ------------------------------------------------------------- helpers */
@@ -479,6 +594,266 @@
   PVK.breath = function (t, amp) {
     return Math.sin(t * 0.6) * (amp || 4);
   };
+
+  /* ================================================================== fx */
+  /* Higher-level visual language. Everything here is OPTIONAL and builds on
+   * the six base primitives (rect/line/circle/poly/text), so old scene code
+   * is pixel-for-pixel unchanged. These are the Canvas-2D approximations of
+   * the "high aesthetic" patterns collected in 审美参考库/: soft glow, glass
+   * cards, gradients, particle fields, spring easing, poster layout.
+   *
+   * Only the canvas painter has getContext effects (shadow/gradient); on SVG
+   * these degrade gracefully to plain fills.
+   */
+  const hasCtx = (D) => !!(D && D.ctx);
+
+  /** parse #rgb / #rrggbb / rgba(...) into [r,g,b]; returns null on failure */
+  function rgb(c) {
+    if (!c) return null;
+    c = String(c).trim();
+    if (c[0] === "#") {
+      let h = c.slice(1);
+      if (h.length === 3) h = h.split("").map((x) => x + x).join("");
+      if (h.length !== 6) return null;
+      const n = parseInt(h, 16);
+      return isNaN(n) ? null : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    const m = c.match(/rgba?\(([^)]+)\)/i);
+    if (m) {
+      const p = m[1].split(",").map((x) => parseFloat(x));
+      if (p.length >= 3 && !isNaN(p[0])) return [p[0] | 0, p[1] | 0, p[2] | 0];
+    }
+    return null;
+  }
+  const rgba = (c, a) => {
+    const v = rgb(c);
+    return v ? `rgba(${v[0]},${v[1]},${v[2]},${a})` : c;
+  };
+  /** mix two colors, u in [0,1] */
+  function mix(a, b, u) {
+    const A = rgb(a), B = rgb(b);
+    if (!A || !B) return u < 0.5 ? a : b;
+    return `rgb(${Math.round(lerp(A[0], B[0], u))},${Math.round(lerp(A[1], B[1], u))},${Math.round(lerp(A[2], B[2], u))})`;
+  }
+
+  const fx = {};
+
+  /** Curated palette tokens — one accent, neutral text, deep base. */
+  fx.palette = {
+    midnight: { bg: "#08090f", ink: "#EAF2FF", sub: "#8296B4", accent: "#4AA8FF", warm: "#FFB84D" },
+    aurora: { bg: "#070B18", ink: "#EAF6FF", sub: "#8AA0C8", accent: "#3DDC97", warm: "#A56BFF" },
+    gold: { bg: "#0A0A0D", ink: "#F7E9C8", sub: "#9C8E72", accent: "#F7E731", warm: "#FF8A3D" },
+    cosmic: { bg: "#00001A", ink: "#FDEECC", sub: "#8E93C8", accent: "#FDD755", warm: "#6C7BFF" },
+    crimson: { bg: "#0D080A", ink: "#FFEAF0", sub: "#B4879A", accent: "#FF5B6E", warm: "#FFB84D" },
+  };
+
+  /** linear gradient fill factory (canvas only). Pass to any `fill:` option. */
+  fx.grad = function (D, x0, y0, x1, y1, stops) {
+    if (!hasCtx(D)) return stops && stops.length ? stops[stops.length - 1][1] : "#fff";
+    const g = D.ctx.createLinearGradient(x0, y0, x1, y1);
+    (stops || []).forEach((s) => g.addColorStop(s[0], s[1]));
+    return g;
+  };
+
+  /**
+   * Glassmorphism card: translucent fill + hairline border + soft top sheen.
+   * Canvas: real alpha + inner highlight. SVG: flat translucent fill.
+   */
+  fx.glass = function (D, x, y, w, h, o) {
+    o = o || {};
+    const r = o.radius == null ? 18 : o.radius;
+    const fill = o.fill || "rgba(20,30,50,0.55)";
+    const border = o.border || "rgba(160,200,255,0.22)";
+    if (hasCtx(D)) {
+      const c = D.ctx;
+      c.save();
+      c.globalAlpha = o.opacity == null ? 1 : o.opacity;
+      // soft drop shadow
+      c.shadowColor = o.shadow || "rgba(0,0,0,0.45)";
+      c.shadowBlur = o.shadowBlur == null ? 28 : o.shadowBlur;
+      c.shadowOffsetY = o.shadowY == null ? 10 : o.shadowY;
+      roundRectPath(c, x, y, w, h, r);
+      c.fillStyle = fill;
+      c.fill();
+      c.shadowColor = "transparent";
+      // hairline border
+      c.lineWidth = o.borderWidth || 1.5;
+      c.strokeStyle = border;
+      c.stroke();
+      // top sheen (subtle light from above)
+      const g = c.createLinearGradient(x, y, x, y + Math.min(h * 0.6, 120));
+      g.addColorStop(0, "rgba(255,255,255,0.10)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      roundRectPath(c, x, y, w, h, r);
+      c.fillStyle = g;
+      c.fill();
+      c.restore();
+    } else {
+      D.rect(x, y, w, h, { radius: r, fill, stroke: border, strokeWidth: 1.5, opacity: o.opacity });
+    }
+  };
+  function roundRectPath(c, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  /** Text with soft outer glow. Keeps the stroke for legibility. */
+  fx.glowText = function (D, str, x, y, o) {
+    o = o || {};
+    const col = o.color || "#fff";
+    if (hasCtx(D)) {
+      const c = D.ctx;
+      c.save();
+      if (o.glow != null && o.glow !== 0) {
+        c.shadowColor = o.glowColor || col;
+        c.shadowBlur = o.glow;
+        // paint twice for a stronger bloom
+        D.text(str, x, y, o);
+        D.text(str, x, y, o);
+      } else {
+        D.text(str, x, y, o);
+      }
+      c.restore();
+    } else {
+      D.text(str, x, y, o);
+    }
+  };
+
+  /** Glowing circle / orb (radial bloom), great for "?" bubbles and nodes. */
+  fx.orb = function (D, x, y, r, color, o) {
+    o = o || {};
+    if (hasCtx(D)) {
+      const c = D.ctx;
+      c.save();
+      c.globalAlpha = o.opacity == null ? 1 : o.opacity;
+      const g = c.createRadialGradient(x, y, 0, x, y, r * (o.spread || 1.8));
+      g.addColorStop(0, rgba(color, 0.55));
+      g.addColorStop(0.5, rgba(color, 0.16));
+      g.addColorStop(1, rgba(color, 0));
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, r * (o.spread || 1.8), 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+    D.circle(x, y, r, { fill: o.core != false ? rgba(color, 0.9) : "transparent", stroke: o.stroke || null, opacity: o.opacity });
+  };
+
+  /** Glowing polyline: draws a dim wide pass then a bright thin pass. */
+  fx.glowLine = function (D, pts, color, o) {
+    o = o || {};
+    if (hasCtx(D)) {
+      const c = D.ctx;
+      c.save();
+      c.lineJoin = "round";
+      c.lineCap = "round";
+      // bloom pass
+      c.strokeStyle = rgba(color, 0.25);
+      c.lineWidth = (o.width || 3) * 3.2;
+      c.beginPath();
+      pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+      c.stroke();
+      c.restore();
+    }
+    D.poly(pts, { stroke: color, strokeWidth: o.width || 3, close: false, opacity: o.opacity, dash: o.dash });
+  };
+
+  /**
+   * Ambient particle field — deterministic from index + time (no stored state),
+   * so it is frame-stateless like every other painter. Draw behind content.
+   */
+  fx.particles = function (D, t, o) {
+    o = o || {};
+    const n = o.count || 48;
+    const w = D.w, h = D.h;
+    const col = o.color || "#8FC7FF";
+    for (let i = 0; i < n; i++) {
+      // pseudo-random but stable positions
+      const sx = ((i * 9301 + 49297) % 233280) / 233280;
+      const sy = ((i * 4523 + 12345) % 233280) / 233280;
+      const sp = 0.2 + ((i * 7717) % 100) / 100 * 0.8;
+      const drift = o.drift == null ? 18 : o.drift;
+      const x = sx * w + Math.sin(t * sp * 0.5 + i) * drift;
+      const y = sy * h + Math.cos(t * sp * 0.37 + i * 1.7) * drift;
+      const r = (o.size || 2.4) * (0.6 + ((i * 31) % 7) / 7);
+      const a = (o.opacity == null ? 0.5 : o.opacity) * (0.4 + 0.6 * Math.abs(Math.sin(t * sp + i)));
+      if (hasCtx(D) && o.glow) {
+        D.ctx.save();
+        D.ctx.shadowColor = col;
+        D.ctx.shadowBlur = 8;
+        D.circle(x, y, r, { fill: rgba(col, a) });
+        D.ctx.restore();
+      } else {
+        D.circle(x, y, r, { fill: rgba(col, a) });
+      }
+    }
+  };
+
+  /** Animated number bar (bar-chart-race style): value/label with a growing bar. */
+  fx.bar = function (D, x, y, w, label, value, max, color, o) {
+    o = o || {};
+    const u = o.progress == null ? 1 : clamp01(o.progress);
+    const h = o.height || 22;
+    D.text(label, x, y - 8, { size: o.labelSize || 24, color: o.labelColor || C_TEXT, family: o.family });
+    D.rect(x, y, w, h, { radius: h / 2, fill: "rgba(255,255,255,0.07)" });
+    const bw = Math.max(h, w * clamp01(value / (max || 1)) * u);
+    const fill = o.gradient
+      ? fx.grad(D, x, y, x + bw, y, [[0, rgba(color, 0.55)], [1, color]])
+      : color;
+    D.rect(x, y, bw, h, { radius: h / 2, fill });
+    if (o.showValue !== false) {
+      D.text(String(value), x + w + 16, y + h - 3, { size: o.labelSize || 24, color, weight: 700 });
+    }
+  };
+  const C_TEXT = "#EAF2FF";
+
+  /** Poster-style title lockup: one huge keyword + a thin subtitle + rule. */
+  fx.poster = function (D, cx, y, big, sub, o) {
+    o = o || {};
+    const col = o.color || "#fff";
+    const size = o.size || 150;
+    if (o.glow) fx.glowText(D, big, cx, y, {
+      size, weight: o.weight || 800, color: col, align: "center", letterSpacing: o.tracking || 8,
+      glow: o.glow, glowColor: o.glowColor || col, family: o.family,
+    });
+    else D.text(big, cx, y, { size, weight: o.weight || 800, color: col, align: "center", letterSpacing: o.tracking || 8, family: o.family });
+    if (sub) {
+      const sw = Math.min(o.ruleWidth || 360, visualLen(sub) * (o.subSize || 30) * 1.1);
+      D.rect(cx - sw / 2, y + 34, sw * (o.ruleProgress == null ? 1 : o.ruleProgress), 3, { fill: col, radius: 2, opacity: 0.8 });
+      D.text(sub, cx, y + 92, { size: o.subSize || 30, color: o.subColor || "#B9C9E0", align: "center", letterSpacing: 4, family: o.family });
+    }
+  };
+
+  /** Soft vertical vignette to seat subtitles/cards on busy plates. */
+  fx.scrim = function (D, x, y, w, h, opacity) {
+    if (!hasCtx(D)) return;
+    const c = D.ctx;
+    c.save();
+    const g = c.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, "rgba(4,8,16,0)");
+    g.addColorStop(1, `rgba(4,8,16,${opacity == null ? 0.75 : opacity})`);
+    c.fillStyle = g;
+    c.fillRect(x, y, w, h);
+    c.restore();
+  };
+
+  PVK.fx = fx;
+  PVK.rgba = rgba;
+  PVK.mix = mix;
+
+  /* Extra easing curves used by the fx layer (spring-like feel). */
+  E.outElastic = function (u) {
+    if (u === 0 || u === 1) return u;
+    return Math.pow(2, -10 * u) * Math.sin((u * 10 - 0.75) * (2 * Math.PI) / 3) + 1;
+  };
+  E.outQuad = (u) => 1 - (1 - u) * (1 - u);
+  E.inOutSine = (u) => -(Math.cos(Math.PI * u) - 1) / 2;
 
   root.PVK = PVK;
   if (typeof module !== "undefined" && module.exports) module.exports = PVK;

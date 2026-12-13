@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "procedural-video-kit"
-version = "0.1.0"
-description = "Voice-over video from code: per-line TTS, exact timeline, vector information graphics, protocol-level frame rendering."
+version = "0.2.4"
+description = "Voice-over video from code: per-line TTS (edge / Volcengine Seed TTS 3.0), exact timeline, vector information graphics, protocol-level frame rendering."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -17,7 +17,8 @@ dependencies = []
 [project.optional-dependencies]
 edge = ["edge-tts>=6.1"]
 render = ["playwright>=1.40"]
-dev = ["edge-tts>=6.1", "playwright>=1.40", "ruff"]
+material = ["yt-dlp>=2024.1", "pillow>=9"]
+dev = ["edge-tts>=6.1", "playwright>=1.40", "yt-dlp>=2024.1", "pillow>=9", "ruff"]
 
 [project.scripts]
 pvk = "pvk.cli:main"

@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import wave
 from pathlib import Path
 
@@ -152,6 +153,8 @@ def build(
     gap_max: float = 0.38,
     cps: float = 5.0,
     fps: int = 24,
+    api_key: str | None = None,
+    emotion: str | None = None,
 ) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -209,6 +212,36 @@ def build(
                         ln["_words"] = words
                 ln["_wav"] = wav
         asyncio.run(all_lines())
+    elif backend == "volc":
+        import hashlib
+
+        from . import volc as volc_mod
+
+        key = volc_mod.api_key(api_key)
+        for ln in lines:
+            t = ln["text"]
+            # volc takes an absolute speed multiplier, not an edge-style
+            # percentage. Fold a per-line `rate` into the same number so both
+            # backends accept the same lines.json.
+            rate = ln.get("rate")
+            mult = speed * (1 + (float(str(rate).strip().rstrip("%")) / 100 if rate else 0))
+            voice_i = ln.get("voice") or voice
+            emo = ln.get("emotion") or emotion
+            h = hashlib.md5(f"{voice_i}|{mult:.3f}|{emo}|{t}".encode()).hexdigest()[:8]
+            mp3 = clips_dir / f"{ln['i']:03d}_{h}.mp3"
+            wav = clips_dir / f"{ln['i']:03d}_{h}.wav"
+            cue = clips_dir / f"{ln['i']:03d}_{h}.words.json"
+            if not (wav.exists() and cue.exists()):
+                audio, groups = volc_mod.synth(t, voice_i, key, speed=mult, emotion=emo)
+                mp3.write_bytes(audio)
+                to_wav(mp3, wav)
+                mp3.unlink(missing_ok=True)
+                volc_mod.write_sidecar(cue, groups)
+            side = json.loads(cue.read_text(encoding="utf-8"))
+            ln["_words"] = side.get("words") or []
+            ln["_groups"] = side.get("groups") or []
+            ln["_wav"] = wav
+            time.sleep(0.2)  # stay under the per-second rate limit
     elif backend == "silent":
         for ln in lines:
             dur = count_units(ln["text"]) / cps
@@ -235,6 +268,11 @@ def build(
         start = cursor
         end = start + dur
         cues = ln.get("_words") or []
+        groups = ln.get("_groups") or []
+        # Neural voices pad the tail of each clip with silence. Measuring the
+        # gap from the file end inflates every pause; measure it from where
+        # the last word actually ends.
+        spk_end = start + (max((c["t"] + c["d"] for c in cues), default=dur))
         entry = {
             "i": k,
             "text": ln["text"],
@@ -242,6 +280,7 @@ def build(
             "voice": ln.get("voice") or voice,
             "start": round(start, 3),
             "end": round(end, 3),
+            "spk_end": round(min(spk_end, end), 3),
             "dur": round(dur, 3),
         }
         if cues:
@@ -250,8 +289,17 @@ def build(
             # 12.4s and not make a sound until 12.5s.
             entry["lead"] = round(cues[0]["t"], 3)
             entry["words"] = [{"t": round(start + c["t"], 3), "d": c["d"], "w": c["w"]} for c in cues]
+        if groups:
+            # Phrase-level cues (volc splits at punctuation). Scenes that want
+            # to caption phrase by phrase read these instead of re-splitting
+            # text themselves — the split already matches the voice.
+            entry["groups"] = [{
+                "text": g.get("text", ""),
+                "start": round(start + (g.get("start") or 0), 3),
+                "end": round(start + (g.get("end") or 0), 3),
+            } for g in groups]
         entries.append(entry)
-        cursor = end + gap
+        cursor = entry["spk_end"] + gap
 
     # --------------------------------------------------------------- concat
     # Audio is assembled from the same arithmetic that produced the timeline,
@@ -302,7 +350,12 @@ def make_srt(timeline: dict, dst: str | Path, per_line: int = 14) -> Path:
         cut = max(t.rfind(p, 0, per_line + 1) for p in "，。、；：,.;:")
         if cut < per_line // 2:
             cut = per_line
-        return [t[:cut + 1].strip(), t[cut + 1:].strip()]
+        head, tail = t[:cut + 1].strip(), t[cut + 1:].strip()
+        # A trailing mark with nothing behind it is not a second row — it is a
+        # full stop that lost its sentence.
+        if tail and all(ch in "，。、；：,.!?;:！？" for ch in tail):
+            return [t]
+        return [head, tail]
 
     rows = []
     for e in timeline["lines"]:
