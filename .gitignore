@@ -7,3 +7,10 @@ dist/
 work/
 out.mp4
 .DS_Store
+
+# 密钥与本地环境（火山 TTS key 只存 ~/.config/pvk/env，永不进仓库）
+env
+.env
+.env.*
+*.env
+config/pvk/

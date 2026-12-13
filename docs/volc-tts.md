@@ -1,0 +1,148 @@
+# 火山引擎 Seed TTS 3.0
+
+`pvk tts --backend volc`。免费、零配置的 edge-tts 适合打草稿；正式片用火山——音色更像真人，支持情绪，并且**同一次流式响应里就带字词级对齐**，不用事后再做强制对齐。
+
+## 开通与凭证
+
+1. 火山引擎控制台 → 语音技术 → 语音合成（大模型版）→ 开通
+2. 取 API Key，导出环境变量（**不要写进脚本或提交进仓库**）：
+
+```bash
+export VOLC_API_KEY=你的key
+```
+
+试用版企业首次开通有免费额度；按量计费按字符算，一条 3 分钟口播稿的成本可以忽略。
+
+## 一条命令
+
+```bash
+pvk tts lines.json --out work/audio \
+    --backend volc \
+    --voice multi_male_m191_v3_uranus_bigtts \
+    --speed 1.12 \
+    --emotion serious \
+    --srt work/cut.srt
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--voice` | 音色 ID，见下表 |
+| `--speed` | 绝对倍率（1.12 = 快 12%）。与 edge 的 `rate` 百分比不同，pvk 会把 lines.json 里的 `rate` 折算进这个倍率 |
+| `--emotion` | `happy` `sad` `angry` `surprised` `fearful` `disgusted` `calm` `serious`；也可在 lines.json 逐句写 `"emotion"` |
+| `--api-key` | 覆盖环境变量 |
+
+### 音色
+
+| ID | 听感 |
+|---|---|
+| `multi_male_m191_v3_uranus_bigtts` | 云舟·男声沉稳解说（默认，知识/财经类首选） |
+| `multi_female_zhixingnv_v3_uranus_bigtts` | 知性女声（对话/讲解首选） |
+| `multi_female_liuchangnv_v3_uranus_bigtts` | 流畅女声 |
+| `multi_female_qiaopinv_v3_uranus_bigtts` | 俏皮女声（吐槽/轻松向） |
+| `multi_female_tuanzi_v3_uranus_bigtts` | 团子·女声 |
+| `multi_female_wenrouxiaoya_v3_uranus_bigtts` | 温柔小雅·女声 |
+| `multi_female_chunribu_v3_uranus_bigtts` | 春日部姐姐·女声（陪聊） |
+
+完整列表见官方音色表：https://www.volcengine.com/docs/doubao-voice/voice-list-3-0-1
+
+> **踩坑（2026-12-12）**：音色 ID 必须和官方音色表**逐字一致**。我之前臆造了 `multi_female_s190` / `s208` 这种编号，全部返回 HTTP 403，误判成"账号只开通了男声、女声没授权"，差点去用男声升调假装女声。真相是：**开通 TTS 3.0 就好比拿到整张音色表的访问权，不按音色分别授权**；403 在这里是"音色 ID 不存在"，不是"没权限"。遇到 403 先拿官方表核对 ID 拼写，再怀疑 key。
+
+同一支片子里换音色做"双人对话"时，把 `voice` 写进 lines.json 的每一句；再加一个 `speaker` 字段（`"M"`/`"F"`），tts.py 会透传进 timeline，画面层可据此判定谁在说话。
+
+### 方言口音（音色本身带口音，不是靠台词写方言词）
+
+TTS 3.0 原生支持 17 种中文方言，关键是 `language_code` 参数——它让**音色用方言念**，跟台词文字写不写方言词是两码事。用户说"要东北话音色"指的是这个，别只在稿子里堆"咋地、嘎嘎"然后交差（2026-12-12 踩过）。
+
+```python
+from pvk.volc import synth, VOLC_DIALECTS
+# 东北话：language_code="zh-CN-x-dongbei"，可叠加 dialect_boost=True 增强口音
+audio, groups = synth(text, voice, key, emotion="happy",
+                      language_code=VOLC_DIALECTS["dongbei"], dialect_boost=True)
+```
+
+- 方言代码表在 `pvk/volc.py` 的 `VOLC_DIALECTS`（dongbei / beijing / sichuan / shanghai / henan …共 17 种，yue 是 `yue`）。
+- 方言口音 + 方言台词词叠加效果最好（东北话音色念东北话词）。
+- 实测：同一句文本，带 `language_code=zh-CN-x-dongbei` 的音频字节数比普通话版大约 30%，发音内容确实变了（不是空参数）。
+- 大模型 TTS 每次合成有采样随机性，同一句两次字节不同是正常的，别误判成参数没生效；判断方言是否生效要比较"带/不带 language_code"的平均差异。
+- 方言版语速通常比普通话慢（东北话版 80 句 468s vs 普通话版 430s），**片长和 timeline 必须用方言版重新生成**，不能沿用旧的新增静音计算。
+
+## 协议（自己调接口时照抄）
+
+```http
+POST https://voice.cn-beijing.volces.com/api/v3/text-to-speech/{VOICE}/streaming
+X-Api-Key: <key>
+Content-Type: application/json
+
+{"text": "...",
+ "model_id": "doubao-seed-tts-3.0",
+ "voice_settings": {"speed": 1.12, "emotion": "serious"},
+ "enable_subtitle": true,
+ "enable_inline_tag": true}
+```
+
+响应是 NDJSON，一行一个 JSON：
+
+| 行 | 字段 |
+|---|---|
+| 音频块 | `{"audio": "<base64>"}` |
+| 对齐事件 | `{"event": "alignment", "text": "...", "words": [{"word","startTime","endTime"}]}` |
+
+**三个必须记住的点**（每一个都让我们返工过）：
+
+1. 判断对齐事件要写 `d.get("event") == "alignment"`。找 `"subtitle"` 字段、或读 `offset`/`duration`，都拿不到任何东西——而且不报错，只是 cue 列表为空，下游所有卡点静默退化到整句粒度。
+2. `startTime` / `endTime` **单位就是秒**。edge-tts 是 100ns tick，除以 1e7；火山不用除。
+3. 音频块用 `d["audio"]` 取，不是 `d["data"]`。
+
+`enable_inline_tag: true` 时可以在文本里嵌停顿标记，例如 `"先说结论<#0.4#>这不是碾压"`。
+
+## 时间轴里多了什么
+
+volc 会在每个 line 上多给一组 `groups`（按标点切出的短语级 cue），以及 `spk_end`：
+
+```json
+{"i": 0, "text": "先说结论，这不是谁碾压谁的问题。",
+ "start": 0.6, "end": 3.58, "spk_end": 3.28,
+ "words":  [{"t": 0.6, "d": 0.2, "w": "先"}, ...],
+ "groups": [{"text": "先说结论，这不是谁碾压谁的问题。", "start": 0.6, "end": 3.08}]}
+```
+
+- `spk_end` 是**最后一个字说完的时刻**，`end` 是音频文件结束。神经语音每个片段尾部都垫了静音，按 `end` 算句间停顿会虚高，甚至算出负数。`pvk audit` 和时间轴排布都按 `spk_end` 走。
+- `groups` 让字幕可以按短语切，而不是按整句——短语切分与语音的换气位置天然一致。
+
+## 在场景里用这些 cue
+
+```js
+// 逐字高亮（卡拉 OK）
+const w = PVK.wordAt(t);
+if (w) { /* w.word, w.index, w.u 是这个字的 0→1 进度 */ }
+
+// 按短语上字幕（比整句更跟读）
+const g = PVK.groupAt(t);
+if (g) drawCaption(g.group.text);
+
+// 把某个动作钉在具体的字上，而不是句首
+const L = TIMELINE.lines[6];
+const hit = L.words.find(x => x.w === "便宜").t;
+const e = PVK.at(t, hit, 0.5);
+```
+
+## 选哪个 backend
+
+| 场景 | backend |
+|---|---|
+| 草稿、CI、离线跑通全链路 | `silent`（只算时长，不合成） |
+| 没 key、临时试片 | `edge` |
+| 正式交付、要人味和情绪 | `volc` |
+
+`pvk doctor` 会显示 `volc tts` 是 `key set` 还是 `no key`；没有 key 时 edge 照常可用。
+
+## 失败排查
+
+| 症状 | 原因 |
+|---|---|
+| `火山 TTS 需要 API Key` | 没导出 `VOLC_API_KEY` |
+| HTTP 401 | key 无效或服务未开通；重试无用 |
+| HTTP 403 | 多为**音色 ID 写错/不存在**（先拿官方音色表逐字核对），少数是 key 无该服务权限；重试无用 |
+| 拿到音频但 `words` 为空 | 对齐事件判断写错（见上面第 1 点），或没传 `enable_subtitle` |
+| 语速比预期快 | `--speed` 是绝对倍率；lines.json 里若还写了 `rate`，两者相乘 |
+| 某句音频明显偏长 | 尾部静音，用 `spk_end` 而不是 `end` |

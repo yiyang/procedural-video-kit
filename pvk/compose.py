@@ -57,15 +57,29 @@ def compose(
 
     cmd += ["-map", "0:v"]
     if bgm:
+        # normalize=0 matters: amix divides by the input count by default, so
+        # the voice comes out ~6 dB quieter than the level that was measured.
         cmd += [
             "-filter_complex",
-            f"[2:a]volume={bgm_db}dB[bed];[1:a][bed]amix=inputs=2:duration=first:dropout_transition=0[aout]",
+            f"[2:a]volume={bgm_db}dB[bed];"
+            f"[1:a][bed]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]",
             "-map", "[aout]",
         ]
     else:
         cmd += ["-map", "1:a"]
+    vcodec = "libx264" if _has_encoder("libx264") else (
+        "libopenh264" if _has_encoder("libopenh264") else "libx264")
+    if vcodec == "libx264":
+        cmd += ["-c:v", vcodec, "-preset", "medium", "-crf", str(crf)]
+    else:
+        # libopenh264 has no CRF and no preset: passing them is an error, and
+        # there is no rate control unless you name a bitrate. Translate the
+        # CRF intent into a bitrate so the same flag still means "visually
+        # clean" on a stripped-down ffmpeg build.
+        kbps = max(600, int(round(1080 * 1920 * fps * (0.012 if crf <= 20 else 0.007) / 1000)))
+        print(f"note: libx264 unavailable, using libopenh264 at {kbps}k")
+        cmd += ["-c:v", vcodec, "-b:v", f"{kbps}k"]
     cmd += [
-        "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
         "-pix_fmt", "yuv420p", "-r", str(fps),
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-t", f"{total:.3f}",
