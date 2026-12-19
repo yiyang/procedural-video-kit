@@ -120,6 +120,7 @@ def cmd_tts(a) -> int:
         a.lines, a.out, voice=a.voice, backend=a.backend, speed=a.speed,
         head=a.head, gap_min=a.gap_min, gap_max=a.gap_max, cps=a.cps, fps=a.fps,
         api_key=a.api_key, emotion=a.emotion,
+        unit=a.unit, block_chars=a.block_chars, block_gap=a.block_gap,
     )
     if a.srt:
         tts_mod.make_srt(tl, a.srt, per_line=a.per_line)
@@ -248,6 +249,11 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--per-line", type=int, default=14, help="subtitle chars per row for the SRT")
     t.add_argument("--api-key", help="volc: API key (default reads $VOLC_API_KEY)")
     t.add_argument("--emotion", help="volc: happy|sad|angry|surprised|fearful|disgusted|calm|serious")
+    t.add_argument("--unit", default="line", choices=["line", "block"],
+                   help="volc: line=逐句请求（旧行为，句间起调断层）; block=整稿/按幕/按块一次请求，停顿交给模型（推荐）")
+    t.add_argument("--block-chars", type=int, default=0,
+                   help="unit=block: 每块字符上限，0=整篇一次；lines 每行带 act 字段时自动按幕切")
+    t.add_argument("--block-gap", type=float, default=0.45, help="unit=block: 块与块之间的静音秒数")
     t.set_defaults(fn=cmd_tts)
 
     au = sub.add_parser("audit", help="rate / length / wrap / gap gate")

@@ -18,6 +18,7 @@ export VOLC_API_KEY=你的key
 ```bash
 pvk tts lines.json --out work/audio \
     --backend volc \
+    --unit block \
     --voice multi_male_m191_v3_uranus_bigtts \
     --speed 1.12 \
     --emotion serious \
@@ -29,7 +30,22 @@ pvk tts lines.json --out work/audio \
 | `--voice` | 音色 ID，见下表 |
 | `--speed` | 绝对倍率（1.12 = 快 12%）。与 edge 的 `rate` 百分比不同，pvk 会把 lines.json 里的 `rate` 折算进这个倍率 |
 | `--emotion` | `happy` `sad` `angry` `surprised` `fearful` `disgusted` `calm` `serious`；也可在 lines.json 逐句写 `"emotion"` |
+| `--unit` | `block`（推荐）= 整稿/按幕/按块一次请求；`line`（默认，旧行为）= 逐句请求，每句重新起调 |
+| `--block-chars` | `unit=block`：每块字符上限，0 = 整篇一次；lines 每行带 `act` 字段时自动按幕切 |
+| `--block-gap` | `unit=block`：块与块之间的静音秒数，默认 0.45 |
 | `--api-key` | 覆盖环境变量 |
+
+### 整稿一次请求（`--unit block`，2026-12-19 起正式交付必用）
+
+**为什么不能按句发**：逐句模式下每次请求只带一句话，模型每句独立采样、重新起调，前一句的尾音、气息、重音带不到下一句。2026-12-19 科普老杨第 11 期（小天空、speed 1.1、emotion serious、78→66 句）实测：句内语速 4.63~8.55 字/秒，均值 6.01，句间标准差 0.81；说话段平均电平 −28.4 ~ −20.2 dB，差 8 dB。小天空本身有没有加重波动没做对照，但逐句独立采样这件事本身就足够造成断层。后半段为了压时长删掉 12 句、重排停顿到 0.30~0.54s，把原本就不相连的气口拼得更碎，是第二重原因。
+
+**怎么做**：
+
+- 最终稿整篇送一次；接口有长度限制时按幕（lines.json 每行加 `"act": 1..6`）或 `--block-chars 600` 整行整行切块，**不能再按句切**。
+- 一次请求一个音色一个 emotion；逐行 `rate`/`pitch`/`emotion` 在整稿模式下忽略。停顿、重音、句间呼吸交给模型（行尾没标点的行会补逗号再拼）。
+- 响应回来后用字级 alignment 回填每句 `start`/`spk_end`（首末字时刻），`end` 算到下一句开口前；`words` / `groups` 照旧可锚字。`timeline.json` 记 `"unit": "block"`，会话代码不用改。
+- 缓存按块存 `work/audio/blocks/bNN_<hash>.wav|.words.json`，改一块只重配一块。
+- 稿子要改就改字，按最终稿整稿重配；删句不要拿剪接补。
 
 ### 音色
 

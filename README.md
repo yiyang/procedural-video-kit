@@ -21,11 +21,11 @@
 
 ```bash
 export VOLC_API_KEY=...
-pvk tts lines.json --out work/audio --backend volc \
+pvk tts lines.json --out work/audio --backend volc --unit block \
     --voice multi_male_m191_v3_uranus_bigtts --speed 1.12 --srt work/cut.srt
 ```
 
-volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
+`--unit block` 把最终稿整篇（或按幕）一次送，句间停顿和呼吸交给模型，再拿字级对齐回填每句——逐句发请求会让每句重新起调。volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
 
 ## 其他文档
 

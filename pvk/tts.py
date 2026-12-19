@@ -142,6 +142,269 @@ def load_lines(path: str | Path, default_voice: str) -> list[dict]:
     return out
 
 
+# --------------------------------------------------------------- block mode
+# 2026-12-19 科普老杨第 11 期复盘：volc 分支逐句调 synth，每句请求只带一句
+# 话，模型每句重新起调，前一句的尾音、气息、重音都带不到下一句。实测 66 句
+# 句内语速 4.63~8.55 字/秒（均 6.01，句间标准差 0.81），说话段平均电平从
+# −28.4 到 −20.2 dB 差 8 dB。修法是换生成单位：把最终稿整篇（或按幕、按块）
+# 送一次，停顿和呼吸交给模型，再拿字级对齐回填到每一句。
+# 旧逐句模式保留为 --unit line（默认不变，向后兼容）。
+
+
+def _norm_chars(text: str) -> str:
+    """只留念得出来的字符：去标点、去空白。用来跟对齐 token 对字。"""
+    return re.sub(r"[^\u3400-\u9fffA-Za-z0-9]", "", text)
+
+
+def _block_text(block: list[dict]) -> str:
+    """把一个块里的句子拼成送给模型的那一段。行尾没有标点的补一个逗号，
+    让模型还听得见句界；有标点的原样拼。"""
+    out = []
+    for j, ln in enumerate(block):
+        t = str(ln["text"]).strip()
+        if j < len(block) - 1 and t and t[-1] not in "。！？；!?;…，,、：:.":
+            t += "，"
+        out.append(t)
+    return "".join(out)
+
+
+def _split_blocks(lines: list[dict], block_chars: int = 0) -> list[list[dict]]:
+    """一个请求装哪些句子。
+
+    1. 每行都带 ``act`` 字段 → 按幕切（「六幕切六段」）；
+    2. ``block_chars`` > 0 → 整行整行地往块里装，不超过这个字数；
+    3. 否则整篇一个请求。
+    """
+    if lines and all(ln.get("act") is not None for ln in lines):
+        blocks: list[list[dict]] = []
+        cur: list[dict] = []
+        cur_act = None
+        for ln in lines:
+            if cur and ln.get("act") != cur_act:
+                blocks.append(cur)
+                cur = []
+            cur.append(ln)
+            cur_act = ln.get("act")
+        if cur:
+            blocks.append(cur)
+        return blocks
+    if block_chars and block_chars > 0:
+        blocks, cur, n = [], [], 0
+        for ln in lines:
+            ln_len = len(str(ln["text"]))
+            if cur and n + ln_len > block_chars:
+                blocks.append(cur)
+                cur, n = [], 0
+            cur.append(ln)
+            n += ln_len
+        if cur:
+            blocks.append(cur)
+        return blocks
+    return [list(lines)]
+
+
+def _even_spans(block: list[dict], dur: float) -> list[list[float]]:
+    ws = [max(count_units(str(ln["text"])), 0.5) for ln in block]
+    tot = sum(ws) or 1.0
+    out, t = [], 0.0
+    for w in ws:
+        seg = dur * w / tot
+        out.append([t, t + seg])
+        t += seg
+    return out
+
+
+def _align_line_spans(block: list[dict], cues: list[dict]) -> list[list[float]]:
+    """字级对齐 → 每句一个 [起, 止]（秒，相对整块音频开头）。
+
+    逐字匹配，再用 difflib 做模糊兜底：模型偶尔把数字读法写歪一点，
+    一个对不上不能把后面所有句子都带偏。整段对不上就按字数比例摊。
+    """
+    from difflib import SequenceMatcher
+
+    stream: list[tuple[str, float, float]] = []
+    for c in cues:
+        token = _norm_chars(str(c.get("w") or ""))
+        if not token:
+            continue
+        t0 = float(c.get("t") or 0)
+        d = float(c.get("d") or 0)
+        n = len(token)
+        for j, ch in enumerate(token):
+            stream.append((ch, t0 + d * j / n, t0 + d * (j + 1) / n))
+    s_text = "".join(ch for ch, _, _ in stream)
+    norms = [_norm_chars(str(ln["text"])) for ln in block]
+    t_text = "".join(norms)
+
+    t2s: dict[int, int] = {}
+    if s_text and t_text:
+        for a, b, n in SequenceMatcher(None, t_text, s_text, autojunk=False).get_matching_blocks():
+            for k in range(n):
+                t2s[a + k] = b + k
+
+    spans: list[list[float] | None] = []
+    pos = 0
+    for norm in norms:
+        idx = [t2s[p] for p in range(pos, pos + len(norm)) if p in t2s]
+        pos += len(norm)
+        spans.append([stream[min(idx)][1], stream[max(idx)][2]] if idx else None)
+
+    known = [i for i, sp in enumerate(spans) if sp]
+    if not known:
+        return [[round(a, 3), round(b, 3)] for a, b in _even_spans(block, sum(c["d"] for c in cues) if cues else 0.0)]
+
+    # 对不上的连续几句：用前后已对上的句子夹出来的空档，按字数分
+    missing = [i for i in range(len(spans)) if i not in known]
+    j = 0
+    while j < len(missing):
+        k = j
+        while k + 1 < len(missing) and missing[k + 1] == missing[k] + 1:
+            k += 1
+        run = missing[j:k + 1]
+        prev_i = next((x for x in range(run[0] - 1, -1, -1) if x in known), None)
+        next_i = next((x for x in range(run[-1] + 1, len(spans)) if x in known), None)
+        lo = spans[prev_i][1] if prev_i is not None else 0.0
+        hi = spans[next_i][0] if next_i is not None else spans[known[-1]][1] + 0.4 * len(run)
+        weights = [max(len(norms[x]), 1) for x in run]
+        total_w = sum(weights) or 1
+        t = lo
+        for x, w in zip(run, weights):
+            seg = (hi - lo) * w / total_w
+            spans[x] = [t, t + seg]
+            t += seg
+        j = k + 1
+    return [[round(sp[0], 3), round(sp[1], 3)] for sp in spans]  # type: ignore[index]
+
+
+def _build_block_volc(
+    lines: list[dict],
+    out_dir: Path,
+    voice: str,
+    speed: float,
+    emotion: str | None,
+    key: str,
+    head: float,
+    fps: int,
+    block_chars: int = 0,
+    block_gap: float = 0.45,
+) -> dict:
+    import hashlib
+
+    from . import volc as volc_mod
+
+    if voice not in volc_mod.VOLC_VOICES:
+        raise SystemExit(
+            f"volc 音色 ID 不存在：{voice!r}。\n可用音色见 pvk/volc.py 的 VOLC_VOICES，或官方音色表。")
+    blocks = _split_blocks(lines, block_chars)
+    blocks_dir = out_dir / "blocks"
+    blocks_dir.mkdir(exist_ok=True)
+
+    pieces = []
+    for bi, blk in enumerate(blocks):
+        text = _block_text(blk)
+        h = hashlib.md5(f"{voice}|{speed:.3f}|{emotion}|block|{text}".encode()).hexdigest()[:10]
+        wav = blocks_dir / f"b{bi:02d}_{h}.wav"
+        cue = blocks_dir / f"b{bi:02d}_{h}.words.json"
+        fresh = not (wav.exists() and cue.exists())
+        if fresh:
+            audio, groups = volc_mod.synth(text, voice, key, speed=speed, emotion=emotion)
+            mp3 = blocks_dir / f"b{bi:02d}_{h}.mp3"
+            mp3.write_bytes(audio)
+            to_wav(mp3, wav)
+            mp3.unlink(missing_ok=True)
+            volc_mod.write_sidecar(cue, groups)
+            time.sleep(0.25)  # stay under the per-second rate limit
+        side = json.loads(cue.read_text(encoding="utf-8"))
+        pieces.append((bi, blk, text, wav, side.get("words") or [], side.get("groups") or []))
+        print(f"  block {bi + 1}/{len(blocks)}: {len(blk)} lines, {len(text)} chars, "
+              f"{'synthesised' if fresh else 'cached'}", flush=True)
+
+    # 音量：块音频原样拼，块间垫 block_gap；总长按样本数算死，和字级时间同源
+    parts = [silence(head)]
+    cursor = head
+    entries: list[dict] = []
+    k = 0
+    for bi, blk, text, wav, cues, groups in pieces:
+        with wave.open(str(wav), "rb") as w:
+            dur = w.getnframes() / w.getframerate()
+        block_abs = cursor
+        if cues:
+            spans = _align_line_spans(blk, cues)
+        else:
+            print("  warn: 对齐为空，按字数比例估算每句边界", flush=True)
+            spans = [[round(a, 3), round(b, 3)] for a, b in _even_spans(blk, dur)]
+        g_abs = [(float(g.get("start") or 0), float(g.get("end") or 0), g.get("text", "")) for g in groups]
+        for ln, (rs, re_) in zip(blk, spans):
+            start, end = block_abs + rs, block_abs + re_
+            entry: dict = {
+                "i": k,
+                "text": ln["text"],
+                "speaker": ln.get("speaker"),
+                "voice": voice,
+                "start": round(start, 3),
+                "end": round(end, 3),
+                "spk_end": round(end, 3),
+                "dur": round(end - start, 3),
+                "lead": 0.0,
+                "block": bi,
+            }
+            lw = [{"t": round(block_abs + float(c["t"]), 3), "d": round(float(c["d"]), 3), "w": c["w"]}
+                  for c in cues if float(c["t"]) + float(c["d"]) > rs - 0.02 and float(c["t"]) < re_ + 0.02]
+            if lw:
+                entry["words"] = lw
+            mine = []
+            for gs, ge, gt in g_abs:
+                mid = (gs + ge) / 2
+                if rs - 0.05 <= mid <= re_ + 0.05:
+                    mine.append({"text": gt, "start": round(block_abs + gs, 3), "end": round(block_abs + ge, 3)})
+            entry["groups"] = mine or [{"text": ln["text"], "start": round(start, 3), "end": round(end, 3)}]
+            entries.append(entry)
+            k += 1
+        parts.append(read_samples(wav))
+        cursor = block_abs + dur
+        if bi < len(pieces) - 1:
+            parts.append(silence(block_gap))
+            cursor += block_gap
+
+    # 每句的 end 算到下一句开口前（真正的落音在 spk_end）。和逐句模式的
+    # 「clip 时长含尾静音」同义：audit 用它算语速，字幕和场景用它收句，
+    # 不会因为整段连读、句间没垫静音就判成「太快」。
+    for idx, e in enumerate(entries):
+        nxt = entries[idx + 1]["start"] if idx + 1 < len(entries) else e["spk_end"]
+        e["end"] = round(max(e["spk_end"], nxt), 3)
+        e["dur"] = round(e["end"] - e["start"], 3)
+
+    voice_wav = out_dir / "voice.wav"
+    with wave.open(str(voice_wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        for p in parts:
+            w.writeframes(p)
+
+    total = round(cursor, 3)
+    timeline = {
+        "voice": voice,
+        "backend": "volc",
+        "unit": "block",
+        "speed": speed,
+        "fps": fps,
+        "head": head,
+        "blocks": len(blocks),
+        "total": total,
+        "voice_end": round(entries[-1]["spk_end"], 3) if entries else 0,
+        "lines": entries,
+    }
+    (out_dir / "timeline.json").write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "lines.used.json").write_text(
+        json.dumps([{kk: v for kk, v in ln.items() if not kk.startswith("_")} for ln in lines],
+                   ensure_ascii=False, indent=2), encoding="utf-8")
+    mean = sum(len(e["text"]) for e in entries) / max(sum(e["dur"] for e in entries), 0.01)
+    print(f"lines: {len(entries)}  blocks: {len(blocks)}  total: {total:.2f}s  "
+          f"rate: {mean:.2f} chars/s  -> {voice_wav}")
+    return timeline
+
+
 def build(
     lines_path: str | Path,
     out_dir: str | Path,
@@ -155,6 +418,9 @@ def build(
     fps: int = 24,
     api_key: str | None = None,
     emotion: str | None = None,
+    unit: str = "line",
+    block_chars: int = 0,
+    block_gap: float = 0.45,
 ) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -171,6 +437,9 @@ def build(
             continue
         merged.append(ln)
     lines = merged
+
+    if unit == "block" and backend != "volc":
+        raise SystemExit("--unit block 目前只支持 --backend volc（整段字级对齐来自 volc 的 alignment 事件）")
 
     clips_dir = out_dir / "lines"
     clips_dir.mkdir(exist_ok=True)
@@ -218,6 +487,10 @@ def build(
         from . import volc as volc_mod
 
         key = volc_mod.api_key(api_key)
+        if unit == "block":
+            # 整稿（或按幕/按块）一次请求：停顿、呼吸、句间连读都交给模型
+            return _build_block_volc(lines, out_dir, voice, speed, emotion, key,
+                                     head, fps, block_chars=block_chars, block_gap=block_gap)
         for ln in lines:
             t = ln["text"]
             # volc takes an absolute speed multiplier, not an edge-style

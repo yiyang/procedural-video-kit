@@ -25,7 +25,7 @@ pvk doctor                       # 环境五项：ffmpeg / chromium / tts / 字�
 # 素材：yt-dlp 自己取（仓库不附带抓取实现）
 # yt-dlp "https://www.bilibili.com/video/BV..." -o work/clips/ep.mp4   # B 站机房 IP 会 412，用 web 接口
 pvk lines script.md --out lines.json   # 或直接手写 lines.json
-pvk tts lines.json --out work/audio --backend volc --speed 1.12 --srt work/cut.srt
+pvk tts lines.json --out work/audio --backend volc --unit block --speed 1.12 --srt work/cut.srt
 pvk audit work/audio/timeline.json     # 零 FAIL 才渲
 pvk render . --out work/frames --timeline work/audio/timeline.json --bg "#F4EEE2"
 pvk compose --frames work/frames/frames --voice work/audio/voice.wav --out out.mp4
@@ -57,8 +57,8 @@ pvk qc out.mp4
 1. 先定片长（用户给，或按栏目档位定）。
 2. 字数 = 目标秒数 × 字速，算出来再动笔。
 3. 稿子写完和片长对一遍账，不够就加字，长了就删句，不改语速。
-4. 只合成一次。拿实测音长去切镜头，一个镜头不多给一秒。
-5. 稿子要改就改字，不重新配音。
+4. 只合成一次——**「一次」是一轮定稿，不是整稿一次生成**。volc 用 `--unit block` 把最终稿整篇（或按幕 `act`、按块 `--block-chars`）送一次请求，让模型自己连读、自己停顿，不许按句发（2026-12-19 科普老杨第 11 期复盘，见 §7）。拿实测音长去切镜头，一个镜头不多给一秒。
+5. 稿子要改就改字，按最终稿整稿重配。**删句、改句不要拿剪接补**：删句不改单句语速，却把原本相连的气口拼碎，上下文一拿掉下一句更跳（那期 78→66 句就吃了这个亏）。
 
 字速基准（实测，不是估的）：
 
@@ -241,10 +241,17 @@ PVK.hideSubtitles();   // 模板已自动 loadTimeline()，内置字幕画家已
 
 ```bash
 export VOLC_API_KEY=...        # 不要写进脚本或提交进仓库
-pvk tts lines.json --out work/audio --backend volc \
-    --voice multi_male_m191_v3_uranus_bigtts --speed 1.12 --emotion serious \
+pvk tts lines.json --out work/audio --backend volc --unit block \
+    --voice multi_male_m191_v3_uranus_bigtts --speed 1.1 --emotion serious \
     --srt work/cut.srt
 ```
+
+**合成单位是整稿（`--unit block`），不是句子。** 默认的 `--unit line` 逐句调 synth，每次请求只带一句话，模型每句重新起调，前一句的尾音、气息、重音都带不到下一句：2026-12-19 科普老杨第 11 期实测 66 句，句内语速 4.63~8.55 字/秒（均 6.01，句间标准差 0.81），说话段平均电平从 −28.4 到 −20.2 dB 差了 8 dB。换生成单位才是修法，调 speed、换音色都修不好。
+
+- 默认整篇一个请求；接口嫌长就 `--block-chars 600` 整行整行切块，或给 lines.json 每行加 `"act": 1..6` 自动按幕切；块间静音 `--block-gap`（默认 0.45s）。
+- 一次请求只用一个音色和一个 emotion，逐行的 `rate`/`pitch`/`emotion` 在整稿模式不生效；停顿、重音、句间呼吸交给模型。
+- 字级 alignment 回来后再回填到每一句：`timeline.json` 记 `unit: "block"`，每句 `start`/`spk_end` 由首末字定，`end` 算到下一句开口前，`words`/`groups` 照旧可锚字；`blocks/` 下缓存整块 wav 与对齐。
+- 成本反而低：整篇一次调用，不再是 78 句 78 次。
 
 volc 的时间轴多给两样东西：`groups`（按标点切出的短语级 cue）和 `spk_end`（最后一个字说完的时刻）。按 `spk_end` 算句间停顿——神经语音片段尾部垫了静音，用 `end` 算会虚高甚至出负数。
 
@@ -295,12 +302,14 @@ volc 的时间轴多给两样东西：`groups`（按标点切出的短语级 cue
 | 台词说「鼓噪而出」，箭头却朝城里 | 箭头方向逐条对台词和史实；城名被大字压住就压白底描边 |
 | 这期战役以前做过了 | 开做前先查系列已发清单（12-18「不要萨尔浒，萨尔浒做过了」） |
 | 本地老店名写错（绥化写成沙县小吃） | 本地事实按当地信源核（是老西北抻面馆），查不到就不写 |
+| 句子忽快忽慢、每句都像重新起调、音量一高一低 | volc 按句发请求，每句独立采样。改 `--unit block` 整稿（或按幕）一次送，回填字级对齐；删句后按最终稿整稿重配，别拿剪接补（12-19 科普老杨第 11 期：4.63~8.55 字/秒、电平差 8 dB） |
 
 ## 11. 交付
 
 `MP4 + SRT + 口播稿 md`，外加 3:4 封面（`tools/cover.py`，**封面也带熊猫说说 LOGO**）。交付前必看第 0 帧和最后一帧（抽帧读图，不看命令行输出）。**凡改过字体、字形、片名、Logo 位置，封面和正片首尾帧必须同批重出**——12-18 改「门」字时只重渲了正片，被追问「为啥没有重新制作一个封面呢」。质检项：
 
 - 分辨率 / fps / 时长与时间轴一致
+- 合成用的是 `--unit block`（整稿），不是默认逐句；听一遍没有起调断层
 - 峰值 ≤ -1dB，不削波
 - 体检零 FAIL，`coverage` 无意外空档
 - 首尾帧无规格字样、无黑屏（TTS 头尾静音区要有幕覆盖，`cur()` 处理 `t < L(0)`，见 [`docs/pitfalls.md`](docs/pitfalls.md) 第 12/13 条）
