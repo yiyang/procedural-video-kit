@@ -226,6 +226,19 @@ def build(
             rate = ln.get("rate")
             mult = speed * (1 + (float(str(rate).strip().rstrip("%")) / 100 if rate else 0))
             voice_i = ln.get("voice") or voice
+            # `pvk lines` 会给每行写一个 edge 音色名（zh-CN-YunjianNeural 之类）。
+            # 把这个 ID 喂给 volc 会返回 HTTP 403
+            # "resource ID is mismatched with speaker related resource"，
+            # 看着像 key 没权限，其实是「这个音色在这里不存在」。以 --voice 为准。
+            if voice_i not in volc_mod.VOLC_VOICES:
+                if voice in volc_mod.VOLC_VOICES:
+                    print(f"  warn: 第 {ln['i']} 句的 voice={voice_i!r} 不是 volc 音色，"
+                          f"按 --voice 用 {voice}", flush=True)
+                    voice_i = voice
+                else:
+                    raise SystemExit(
+                        f"volc 音色 ID 不存在：{voice_i!r}（--voice={voice!r}）。\n"
+                        f"可用音色见 pvk/volc.py 的 VOLC_VOICES，或官方音色表。")
             emo = ln.get("emotion") or emotion
             h = hashlib.md5(f"{voice_i}|{mult:.3f}|{emo}|{t}".encode()).hexdigest()[:8]
             mp3 = clips_dir / f"{ln['i']:03d}_{h}.mp3"
@@ -306,9 +319,16 @@ def build(
     # so sample position and cue position can never drift apart.
     parts = [silence(head)]
     for e, ln in zip(entries, lines):
-        parts.append(read_samples(ln["_wav"]))
+        # Neural clips carry trailing silence that the timeline arithmetic does
+        # not pay for; cut every clip at the exact span [start, next start) so
+        # the assembled wav is as long as `total`, sample for sample.
         nxt = entries[e["i"] + 1]["start"] if e["i"] + 1 < len(entries) else cursor
-        parts.append(silence(max(0, nxt - e["end"])))
+        n_keep = int(round(max(0.0, nxt - e["start"]) * SR))
+        clip = read_samples(ln["_wav"])[: n_keep * 2]
+        n_have = len(clip) // 2
+        if n_have < n_keep:
+            clip += b"\x00\x00" * (n_keep - n_have)
+        parts.append(clip)
     voice_wav = out_dir / "voice.wav"
     with wave.open(str(voice_wav), "wb") as w:
         w.setnchannels(1)

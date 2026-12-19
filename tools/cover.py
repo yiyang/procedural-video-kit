@@ -39,6 +39,8 @@ def main() -> int:
     ap.add_argument("--crop", default="", help="源像素 W:H:X:Y，裁掉原片字幕条")
     ap.add_argument("--accent", default="#F5C451")
     ap.add_argument("--panel-y", type=float, default=0.62, help="底部文字区起始位置（0~1）")
+    ap.add_argument("--logo", default="", help="栏目 LOGO（默认 assets/logo_dark.png，有就叠在右上角）")
+    ap.add_argument("--no-logo", action="store_true", help="不叠栏目 LOGO")
     a = ap.parse_args()
 
     W, H = 1080, 1440
@@ -81,7 +83,23 @@ def main() -> int:
 
     d.rectangle((72, H - 176, 72 + 150, H - 164), fill=a.accent)
     if a.sub:
-        d.text((72, H - 140), a.sub, font=font(64), fill=(238, 242, 246))
+        fsub = font(64)
+        while d.textlength(a.sub, font=fsub) > W - 144 and fsub.size > 34:
+            fsub = font(fsub.size - 2)
+        d.text((72, H - 140), a.sub, font=fsub, fill=(238, 242, 246))
+
+    # 栏目 LOGO：3:4 封面统一带「熊猫说说」，默认用 assets/logo_dark.png（亮底用墨色版）
+    if not a.no_logo:
+        lp = Path(a.logo) if a.logo else Path(__file__).resolve().parent.parent / "assets" / "logo_dark.png"
+        if lp.exists():
+            lg = Image.open(lp).convert("RGBA")
+            lw = 220
+            lg = lg.resize((lw, round(lg.height * lw / lg.width)), Image.LANCZOS)
+            alpha = lg.getchannel("A").point(lambda v: int(v * 0.88))
+            lg.putalpha(alpha)
+            img.paste(lg, (W - 52 - lg.width, 48), lg)
+        else:
+            print("logo not found:", lp)
 
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     img.save(a.out)

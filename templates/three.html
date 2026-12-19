@@ -42,7 +42,14 @@
     if (window.updateScene3D) window.updateScene3D(window.SCENE3, t);
     renderer.render(scene3, cam3);
     PVK.frame(t);
+    // 软件渲染（swiftshader）下，WebGL 画布参与合成/或被 drawImage 读到都会变全黑
+    // （toDataURL 能拿到像素，说明帧缓冲是好的，坏在合成链路）。
+    // 所以把 3D 帧转成 dataURL 当 2D 画布的 CSS 背景贴上去，文字压在上面，截图只读一层。
+    const stage = document.getElementById('stage');
+    stage.style.backgroundImage = 'url(' + renderer.domElement.toDataURL('image/jpeg', 0.92) + ')';
+    stage.style.backgroundSize = '100% 100%';
     return true;
   };
+</script>
 </body>
 </html>
