@@ -33,17 +33,56 @@ pvk tts lines.json --out work/audio \
 
 ### 音色
 
+`pvk/volc.py` 的 `VOLC_VOICES` 收了 25 个中文 3.0 音色（照 2026-11-27 官方表）。标「实测」的 11 个是 2026-12-15 在该 key 下逐个出过音频的；其余未实测，第一次用先出一句确认（ID 拼错会报 403，见下方踩坑）。
+
+**通用场景**
+
 | ID | 听感 |
 |---|---|
-| `multi_male_m191_v3_uranus_bigtts` | 云舟·男声沉稳解说（默认，知识/财经类首选） |
-| `multi_female_zhixingnv_v3_uranus_bigtts` | 知性女声（对话/讲解首选） |
-| `multi_female_liuchangnv_v3_uranus_bigtts` | 流畅女声 |
-| `multi_female_qiaopinv_v3_uranus_bigtts` | 俏皮女声（吐槽/轻松向） |
-| `multi_female_tuanzi_v3_uranus_bigtts` | 团子·女声 |
-| `multi_female_wenrouxiaoya_v3_uranus_bigtts` | 温柔小雅·女声 |
-| `multi_female_chunribu_v3_uranus_bigtts` | 春日部姐姐·女声（陪聊） |
+| `multi_male_m191_v3_uranus_bigtts` | 云舟·男声沉稳解说（默认，知识/财经类首选，实测） |
+| `multi_male_taocheng_v3_uranus_bigtts` | 小天·男声，更年轻 |
+| `multi_female_tuanzi_v3_uranus_bigtts` | 团子·女声（实测） |
+| `multi_female_zhixingnv_v3_uranus_bigtts` | 知性女声（对话/讲解首选，实测） |
+| `multi_female_xinlingjitang_v3_uranus_bigtts` | 心灵鸡汤·女声 |
+| `multi_female_wenrouxiaoya_v3_uranus_bigtts` | 温柔小雅·女声（实测，约 4.0 字/秒） |
+| `multi_male_youyoujunzi_v3_uranus_bigtts` | 悠悠君子·男声，书卷气（豆包同款，实测） |
+| `multi_female_wenroushunv_v3_uranus_bigtts` | 温柔淑女·女声（番茄小说同款，实测） |
+| `multi_male_yangguangqingnian_v3_uranus_bigtts` | 阳光青年·男声（实测） |
 
-完整列表见官方音色表：https://www.volcengine.com/docs/doubao-voice/voice-list-3-0-1
+**有声阅读**
+
+| ID | 听感 |
+|---|---|
+| `multi_male_xuanyijieshuo_v3_uranus_bigtts` | 悬疑解说·男声，紧张叙事（抖音同款）——战役、悬案 |
+| `multi_male_shenyeboke_v3_uranus_bigtts` | 深夜播客·男声，谈话感（剪映同款）——随笔、观点 |
+| `multi_male_qingcang_v3_uranus_bigtts` | 擎苍·男声，说书腔（番茄/豆包/剪映同款）——古风、历史 |
+| `multi_female_xiaoxue_v3_uranus_bigtts` | 儿童绘本·女声 |
+| `multi_female_shaoergushi_v3_uranus_bigtts` | 少儿故事·女声 |
+
+**视频配音**
+
+| ID | 听感 |
+|---|---|
+| `multi_female_liuchangnv_v3_uranus_bigtts` | 流畅女声（实测） |
+| `multi_female_qiaopinv_v3_uranus_bigtts` | 俏皮女声（吐槽/轻松向，实测） |
+| `multi_female_tvbnv_v3_uranus_bigtts` | TVB女声·港剧腔（抖音同款） |
+| `multi_male_yizhipiannan_v3_uranus_bigtts` | 译制片男·译制片腔（抖音同款）——怀旧、小城 |
+| `multi_male_ruyayichen_v3_uranus_bigtts` | 儒雅逸辰·男声 |
+| `multi_female_mizai_v3_uranus_bigtts` | 黑猫侦探社咪仔·女声，叙事（抖音同款） |
+| `multi_male_liangsangmengzai_v3_uranus_bigtts` | 亮嗓萌仔·男声 |
+| `multi_male_lanyinmianbao_v3_uranus_bigtts` | 懒音绵宝·男声 |
+
+**陪聊**
+
+| ID | 听感 |
+|---|---|
+| `multi_female_chunribu_v3_uranus_bigtts` | 春日部姐姐·女声（实测） |
+| `multi_male_kailangdidi_v3_uranus_bigtts` | 开朗弟弟·男声（实测） |
+| `multi_female_xiaohe_taiwan_v3_uranus_bigtts` | 小何·台湾腔女声 |
+
+完整列表（含英文、方言、客服、角色扮演等，未收进 `VOLC_VOICES`）见官方音色表：https://www.volcengine.com/docs/doubao-voice/voice-list-3-0-1
+
+选音色别只盯前三个：**同一栏目定住一个，跨栏目错开**。眼下「科普老杨 / 观点片 / 小城地图 / 地图上的战争」四个都用云舟，是成片听感单一的最大来源；各栏目现在用谁、备选是谁，见 `SKILL.md` §2.5 与 `docs/series.md`。换档只从下一期起，别动已发的。
 
 > **踩坑（2026-12-12）**：音色 ID 必须和官方音色表**逐字一致**。我之前臆造了 `multi_female_s190` / `s208` 这种编号，全部返回 HTTP 403，误判成"账号只开通了男声、女声没授权"，差点去用男声升调假装女声。真相是：**开通 TTS 3.0 就好比拿到整张音色表的访问权，不按音色分别授权**；403 在这里是"音色 ID 不存在"，不是"没权限"。遇到 403 先拿官方表核对 ID 拼写，再怀疑 key。
 

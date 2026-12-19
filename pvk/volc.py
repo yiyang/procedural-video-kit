@@ -43,20 +43,38 @@ VOLC_MODEL = "doubao-seed-tts-3.0"
 # really means "voice does not exist". Opening TTS 3.0 grants ALL 3.0 voices;
 # there is no per-voice authorisation. Verify at:
 #   https://www.volcengine.com/docs/doubao-voice/voice-list-3-0-1
+# 标注「12-15 实测」的 11 个是 2026-12-15 在该 key 下逐个出过音频的；
+# 其余为 2026-11-27 版官方表里的中文 3.0 音色，ID 照抄官方表，用前先实际出一句确认。
 VOLC_VOICES = {
-    # 通用场景
-    "multi_male_m191_v3_uranus_bigtts": "云舟·男声沉稳解说（默认）",
-    "multi_female_tuanzi_v3_uranus_bigtts": "团子·女声",
-    "multi_female_zhixingnv_v3_uranus_bigtts": "知性女声",
-    "multi_female_wenrouxiaoya_v3_uranus_bigtts": "温柔小雅·女声",
-    "multi_male_youyoujunzi_v3_uranus_bigtts": "悠悠君子·男声",
-    "multi_female_wenroushunv_v3_uranus_bigtts": "温柔淑女·女声",
-    "multi_male_yangguangqingnian_v3_uranus_bigtts": "阳光青年·男声",
-    # 视频配音 / 陪聊（吐槽对话好用）
-    "multi_female_qiaopinv_v3_uranus_bigtts": "俏皮女声",
-    "multi_female_liuchangnv_v3_uranus_bigtts": "流畅女声",
-    "multi_female_chunribu_v3_uranus_bigtts": "春日部姐姐·女声",
-    "multi_male_kailangdidi_v3_uranus_bigtts": "开朗弟弟·男声",
+    # —— 通用场景 ——
+    "multi_male_m191_v3_uranus_bigtts": "云舟·男声沉稳解说（默认，12-15 实测）",
+    "multi_male_taocheng_v3_uranus_bigtts": "小天·男声（官方表，未实测）",
+    "multi_female_tuanzi_v3_uranus_bigtts": "团子·女声（12-15 实测）",
+    "multi_female_zhixingnv_v3_uranus_bigtts": "知性女声（12-15 实测）",
+    "multi_female_xinlingjitang_v3_uranus_bigtts": "心灵鸡汤·女声（官方表，未实测）",
+    "multi_female_wenrouxiaoya_v3_uranus_bigtts": "温柔小雅·女声（12-15 实测）",
+    "multi_male_youyoujunzi_v3_uranus_bigtts": "悠悠君子·男声·书卷气（豆包同款，12-15 实测）",
+    "multi_female_wenroushunv_v3_uranus_bigtts": "温柔淑女·女声（番茄小说同款，12-15 实测）",
+    "multi_male_yangguangqingnian_v3_uranus_bigtts": "阳光青年·男声（12-15 实测）",
+    # —— 有声阅读 ——
+    "multi_male_xuanyijieshuo_v3_uranus_bigtts": "悬疑解说·男声·紧张叙事（抖音同款，官方表，未实测）",
+    "multi_male_shenyeboke_v3_uranus_bigtts": "深夜播客·男声·谈话感（剪映同款，官方表，未实测）",
+    "multi_male_qingcang_v3_uranus_bigtts": "擎苍·男声·说书腔（番茄/豆包/剪映同款，官方表，未实测）",
+    "multi_female_xiaoxue_v3_uranus_bigtts": "儿童绘本·女声（官方表，未实测）",
+    "multi_female_shaoergushi_v3_uranus_bigtts": "少儿故事·女声（官方表，未实测）",
+    # —— 视频配音 ——
+    "multi_female_qiaopinv_v3_uranus_bigtts": "俏皮女声（12-15 实测）",
+    "multi_female_liuchangnv_v3_uranus_bigtts": "流畅女声（12-15 实测）",
+    "multi_female_tvbnv_v3_uranus_bigtts": "TVB女声·港剧腔（抖音同款，官方表，未实测）",
+    "multi_male_yizhipiannan_v3_uranus_bigtts": "译制片男·译制片腔（抖音同款，官方表，未实测）",
+    "multi_male_ruyayichen_v3_uranus_bigtts": "儒雅逸辰·男声（官方表，未实测）",
+    "multi_female_mizai_v3_uranus_bigtts": "黑猫侦探社咪仔·女声·叙事（抖音同款，官方表，未实测）",
+    "multi_male_liangsangmengzai_v3_uranus_bigtts": "亮嗓萌仔·男声（官方表，未实测）",
+    "multi_male_lanyinmianbao_v3_uranus_bigtts": "懒音绵宝·男声（官方表，未实测）",
+    # —— 陪聊 ——
+    "multi_female_chunribu_v3_uranus_bigtts": "春日部姐姐·女声（12-15 实测）",
+    "multi_male_kailangdidi_v3_uranus_bigtts": "开朗弟弟·男声（12-15 实测）",
+    "multi_female_xiaohe_taiwan_v3_uranus_bigtts": "小何·台湾腔女声（官方表，未实测）",
 }
 
 VOLC_EMOTIONS = ("happy", "sad", "angry", "surprised", "fearful", "disgusted", "calm", "serious")
