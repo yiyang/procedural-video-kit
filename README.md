@@ -33,7 +33,7 @@ pvk tts lines.json --out work/audio --backend volc --unit block \
 |---|---|
 | [`docs/tts-first.md`](docs/tts-first.md) | 基于 TTS 配画的制作顺序、内容密度怎么来 |
 | [`docs/volc-tts.md`](docs/volc-tts.md) | 火山 TTS 协议、音色表、常见错误 |
-| [`docs/commentary.md`](docs/commentary.md) | 影视解读：静音解说 + 反应镜头 |
+| [`docs/commentary.md`](docs/commentary.md) | 影视剪辑解说：原声＋解说混剪（定版）＋旧静音解说 |
 | [`docs/music.md`](docs/music.md) | numpy 程序化配乐 + 卡点元数据 |
 | [`docs/pitfalls.md`](docs/pitfalls.md) | PVK 短板、用法教训、环境差异、检查清单 |
 | [`docs/reproduce.md`](docs/reproduce.md) | 复现旧片 |
