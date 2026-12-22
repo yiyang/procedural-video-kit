@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.3.2 — 对齐闸 `pvk aligncheck`、readcheck/asrcheck 入仓（12-22）
+
+- **新增 `pvk/aligncheck.py` + `pvk aligncheck`**：火山后端交付闸。逐句把 `words[].w` 拼回去和 `text` 一字不差，再按 `start`→`spk_end` 切 `voice.wav` 验每句有声（RMS ≥ −45 dBFS、≥ 0.15s）。`pvk asrcheck` 降为参考项（12-22 实测 Whisper small 同音字误报近四成，不能当闸门）。
+- **并入 12-22「幸运种子」会话的验证器**：`pvk/readcheck.py`（验读：每块字停够 4.5 字/秒 + 1.5 秒垫底，`runtime/kit.js` 的 `PVK.recordTexts()/lastTexts()`、`pvk/cli.py` 子命令）、`docs/music.md` 记 lemo-opuscar 的物理建模拨弦、程序化拟音与 loudnorm 口径（只记数，不搬代码）。
+- **SKILL.md**：默认 9:16 补上「用户明示才做横版 16:9，对内片正片与封面不带 LOGO」；开工顺序与 §10.5 改为 aligncheck + readcheck 双闸，asrcheck 标参考；§3.6/§8 影视剪辑补连载规矩（按源片时间向前、干净整集、角标盖水印、只框脸）；§7 记 block 模式已在科普老杨 13/14 期实测；§10 坑表补 3 条、§11 清单同步。
+- **docs**：`commentary.md` 加「多期连做」与 3 条坑；`series.md` 补影视剪辑 ep2/ep3，新增第 10 节机械原理、第 11 节近代战争；`pitfalls.md` 加第七节；`volc-tts.md` 记 block 实测。
+
 ## 0.3.1 — 影视剪辑解说改为「原声＋解说」混剪定版（12-20 视频剪辑会话）
 
 来源：《大明王朝1566》01《雪夜三思》4:24 定版，一晚三度返工。旧文档是全静音＋逐句定格，已被用户否掉。

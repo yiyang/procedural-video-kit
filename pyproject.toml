@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "procedural-video-kit"
-version = "0.3.1"
+version = "0.3.2"
 description = "Voice-over video from code: per-line TTS (edge / Volcengine Seed TTS 3.0), exact timeline, vector information graphics, protocol-level frame rendering."
 readme = "README.md"
 requires-python = ">=3.10"

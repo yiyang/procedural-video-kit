@@ -46,6 +46,7 @@ pvk tts lines.json --out work/audio \
 - 响应回来后用字级 alignment 回填每句 `start`/`spk_end`（首末字时刻），`end` 算到下一句开口前；`words` / `groups` 照旧可锚字。`timeline.json` 记 `"unit": "block"`，会话代码不用改。
 - 缓存按块存 `work/audio/blocks/bNN_<hash>.wav|.words.json`，改一块只重配一块。
 - 稿子要改就改字，按最终稿整稿重配；删句不要拿剪接补。
+- 已实测：2026-12-20~21 科普老杨第 13、14 期用 `--unit block` 整稿一块合成（小天 1.1）跑通并交付。
 
 ### 音色
 

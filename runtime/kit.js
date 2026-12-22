@@ -345,6 +345,26 @@
     c.textAlign = o.align || "left";
     c.textBaseline = o.baseline || "alphabetic";
     if (o.letterSpacing && "letterSpacing" in c) c.letterSpacing = o.letterSpacing + "px";
+    // 验读器（pvk readcheck）：只记真正画到屏幕上的字框，场景不用另写清单。
+    // 字幕不进日志（它的停留由 srt/timeline 说话定，另有 audit 管）；
+    // 不想让人读全的字（路牌、片尾小字）传 read:false 跳过计时。
+    if (state.recordTexts && !state._inSubs && o.read !== false) {
+      try {
+        const m = c.measureText(str);
+        const w = m.width;
+        let x0 = x;
+        if (c.textAlign === "center") x0 = x - w / 2;
+        else if (c.textAlign === "right" || c.textAlign === "end") x0 = x - w;
+        const asc = m.actualBoundingBoxAscent || size * 0.8;
+        const desc = m.actualBoundingBoxDescent || size * 0.2;
+        state._texts.push({
+          text: String(str),
+          x0: Math.round(x0), y0: Math.round(y - asc),
+          x1: Math.round(x0 + w), y1: Math.round(y + desc),
+          a: Math.round((o.opacity == null ? 1 : o.opacity) * 100) / 100,
+        });
+      } catch (e) {}
+    }
     if (o.stroke) {
       c.strokeStyle = o.stroke;
       c.lineWidth = o.strokeWidth || Math.max(2, size / 22);
@@ -432,6 +452,21 @@
       "letter-spacing": o.letterSpacing || null,
     });
     el.textContent = str;
+    if (state.recordTexts && !state._inSubs && o.read !== false) {
+      const size = o.size || 48;
+      let w = 0;
+      for (const ch of String(str)) w += /[\u2E80-\u9FFF\uF900-\uFAFF]/.test(ch) ? size : size * 0.56;
+      w += (o.letterSpacing || 0) * Math.max(0, String(str).length - 1);
+      let x0 = x;
+      if (o.align === "center") x0 = x - w / 2;
+      else if (o.align === "right") x0 = x - w;
+      state._texts.push({
+        text: String(str),
+        x0: Math.round(x0), y0: Math.round(y - size * 0.85),
+        x1: Math.round(x0 + w), y1: Math.round(y + size * 0.2),
+        a: Math.round((o.opacity == null ? 1 : o.opacity) * 100) / 100,
+      });
+    }
   };
 
   /* --------------------------------------------------------------- frame */
@@ -482,6 +517,7 @@
       clamp01((sub.t1 - t) / 0.09),
       1
     );
+    state._inSubs = true;
     rows.forEach((row, i) => {
       const y = base - (rows.length - 1 - i) * (size * 1.28);
       D.text(row, W / 2, y, {
@@ -504,11 +540,22 @@
         family: th.fontBody,
       });
     }
+    state._inSubs = false;
   }
+
+  /** 验读器开关：打开后每帧画过的字框记进 state._texts，PVK.lastTexts() 取。 */
+  PVK.recordTexts = function (on) {
+    state.recordTexts = on !== false;
+    return PVK;
+  };
+  PVK.lastTexts = function () {
+    return state._texts || [];
+  };
 
   PVK.frame = function (t) {
     const D = state.D;
     if (!D) throw new Error("PVK.init() first");
+    state._texts = [];
     D.clear(state.bg);
 
     // Each layer is filtered by its own name. (An earlier version selected

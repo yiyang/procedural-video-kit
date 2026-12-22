@@ -171,6 +171,32 @@ def cmd_qc(a) -> int:
     return qc.run(a.video, a.frames_out)
 
 
+def cmd_readcheck(a) -> int:
+    from . import readcheck
+    theme = json.loads(a.theme) if a.theme else {}
+    return readcheck.check(
+        a.scene, backend=a.backend, width=a.width, height=a.height, fps=a.fps,
+        total=a.total, timeline_path=a.timeline, bg=a.bg, theme=theme,
+        step=a.step, cjk_cps=a.cjk_cps, latin_cps=a.latin_cps, pad=a.pad,
+        min_hold=a.min_hold, min_alpha=a.min_alpha, wait_ms=a.wait,
+    )
+
+
+def cmd_aligncheck(a) -> int:
+    from . import aligncheck
+    return aligncheck.check(
+        a.timeline, wav_path=a.wav, min_dbfs=a.min_dbfs, min_dur=a.min_dur, verbose=a.verbose,
+    )
+
+
+def cmd_asrcheck(a) -> int:
+    from . import asrcheck
+    return asrcheck.run(
+        a.timeline, wav=a.wav, lang=a.lang, model=a.model,
+        threshold=a.threshold, pad=a.pad,
+    )
+
+
 def cmd_lines(a) -> int:
     """Split a plain script into a lines.json draft — the usual first step."""
     from . import script
@@ -309,6 +335,43 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("video")
     q.add_argument("--frames-out", default="work/qc")
     q.set_defaults(fn=cmd_qc)
+
+    rc = sub.add_parser("readcheck", help="屏幕上每块字停够读完没有（4.5 字/秒 + 1.5 秒垫底）")
+    rc.add_argument("scene", help="directory holding scene.js")
+    rc.add_argument("--backend", default="canvas", choices=["canvas", "svg", "html"])
+    rc.add_argument("--width", type=int, default=1080)
+    rc.add_argument("--height", type=int, default=1920)
+    rc.add_argument("--fps", type=int, default=24)
+    rc.add_argument("--total", type=float)
+    rc.add_argument("--timeline")
+    rc.add_argument("--bg", default=None)
+    rc.add_argument("--theme")
+    rc.add_argument("--step", type=float, default=0.04)
+    rc.add_argument("--cjk-cps", type=float, default=4.5)
+    rc.add_argument("--latin-cps", type=float, default=15.0)
+    rc.add_argument("--pad", type=float, default=1.5)
+    rc.add_argument("--min-hold", type=float, default=1.5)
+    rc.add_argument("--min-alpha", type=float, default=0.85,
+                    help="不透明度低于它的帧不算露面（淡入淡出用）")
+    rc.add_argument("--wait", type=int, default=800)
+    rc.set_defaults(fn=cmd_readcheck)
+
+    al = sub.add_parser("aligncheck", help="对齐闸：字级对齐拼回=稿子 + 逐句切 voice.wav 验有声（火山后端用这把）")
+    al.add_argument("timeline", help="timeline.json（逐句 text / start / spk_end / words）")
+    al.add_argument("--wav", help="默认取 timeline 同目录的 voice.wav")
+    al.add_argument("--min-dbfs", type=float, default=-45.0, help="说话段 RMS 下限（dBFS）")
+    al.add_argument("--min-dur", type=float, default=0.15, help="每句有声时长下限（秒）")
+    al.add_argument("--verbose", action="store_true")
+    al.set_defaults(fn=cmd_aligncheck)
+
+    ac = sub.add_parser("asrcheck", help="逐句转写回检（参考项，不作火山后端闸门；要 faster-whisper）")
+    ac.add_argument("timeline", help="timeline.json（逐句 start / spk_end / text）")
+    ac.add_argument("--wav", help="默认取 timeline 同目录的 voice.wav")
+    ac.add_argument("--lang", default="auto", help="auto | zh | en | ja | ko")
+    ac.add_argument("--model", default=None, help="whisper 模型名或本地目录；默认 zh→small，en→base.en")
+    ac.add_argument("--threshold", type=float, default=0.92)
+    ac.add_argument("--pad", type=float, default=0.6, help="每句前后垫多长静音再转写")
+    ac.set_defaults(fn=cmd_asrcheck)
 
     ln = sub.add_parser("lines", help="plain script → lines.json draft")
     ln.add_argument("text_file")

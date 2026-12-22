@@ -27,6 +27,8 @@ pvk tts lines.json --out work/audio --backend volc --unit block \
 
 `--unit block` 把最终稿整篇（或按幕）一次送，句间停顿和呼吸交给模型，再拿字级对齐回填每句——逐句发请求会让每句重新起调。volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
 
+配音交付前过两道闸：`pvk aligncheck work/audio/timeline.json`（字级对齐拼回稿子 + 逐句切 wav 验有声，火山后端必过）和 `pvk readcheck . --timeline work/audio/timeline.json`（屏幕上每块字停够读完）。`pvk asrcheck` 只作参考，别拿 Whisper 小模型回检火山 TTS。
+
 ## 其他文档
 
 | 文档 | 内容 |

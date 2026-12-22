@@ -58,3 +58,15 @@ pvk compose --frames work/frames/frames --voice work/audio/voice.wav \
 ```
 
 口播片 BGM 压在 -26dB 左右，MV 没有旁白就压到 -6dB 以内。`compose` 已带 `normalize=0`，人声不会被 amix 吃掉音量。
+
+## 还没上手的两件：真拨弦与拟音层（2026-12-22 记，来源 lemo-opuscar）
+
+上面古筝是"正弦 + 谐波"假装的拨弦，安静铺底够用，独奏会露馅。lemo-opuscar（github.com/lemomo-ai/lemo-opuscar，代码 MIT）有两个现成法子，真要做古风/古画题材时再取：
+
+- **物理建模拨弦**（`core/audio/pluck.py`，238 行，要 numba，环境已装）：Karplus–Strong 扩展波导，有滑音 `bend`、古琴吟猱 `vib`、琵琶轮指 `trem`、泛音 `harmonic`，乐器含 guqin / pipa / shamisen。例子：`P.pluck('guqin', 'D3', 4, vel=.7, bend=[(0.6, 0), (1.2, 2)], vib=(5, .25, 1.4))`。比自家正弦叠谐波真一档，尤其《一期一画》讲古画配古琴时值得换。
+- **程序化拟音 + 事件表**（`core/audio/sfx.py`，139 行，numpy/scipy，无下载）：click / clack / whoosh / thump / paper / noise bed 等一组函数，`add(buffer, sound, at, gain, pan)` 混进去。按画面事件表排——每帧的可见动作配一声，声音贴帧。原则：每个可见动作都有声音；三层（环境 / 拟音 / 音乐），音乐在人声下压；至少两处真静音；用声音做转场（J-cut 提前带入下一场声，L-cut 让上一场声拖过切点）。我们有配乐，没有这一层。
+- 采样器 `core/audio/sampler.py`（856 行）：挂 VSCO2 CE / VCSL / FreePats / Karoryfer / Salamander Grand Piano 五个免费库，真钢琴真弦乐，单个库 70–400 MB，要才好下。
+
+混音口径顺带记下：两遍 loudnorm 到 −14 LUFS，再做 4× 过采样限幅到 −1.6 dBFS（AAC 编码会顶出采样间峰值）；ffmpeg 6.x 用 loudnorm 会虚报音频长度，要 7+。自家 `pvk qc` 现在只用 volumedetect 量 mean/max，没进 LUFS 口径，拿这段时照它的口径量。
+
+许可：代码 MIT；Markdown 文档与 STYLE 说明自 2.0 起 CC BY-NC 4.0，作者额外允许创作者拿它做自己的片（含商业片），不许把文档单卖或塞进挣钱的商业产品。
