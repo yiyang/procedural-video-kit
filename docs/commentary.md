@@ -40,7 +40,7 @@
 
 结尾可以落一句自己的判断（「我倒觉得，那一夜吕芳只想让冯保活下来。雪那么大，先活下来，才谈得上以后。」），但整片还是以事实和细节为主，不抒情。
 
-**语速**：定版 6.3 字/秒（悠悠君子、`--speed 1.2`）。第一版 4.8 字/秒被嫌慢。别套口播的 4.5 字/秒基线——原声夹着、解说块短，慢半拍就拖。写稿先按「解说总秒数 × 6.3」估字数，再用 `pvk tts --backend volc --unit block` 整稿一次合成；删句就按最终稿整稿重配，不许剪接补。
+**语速**：定版 6.3 字/秒（悠悠君子、`--speed 1.2`）。第一版 4.8 字/秒被嫌慢。别套口播的 4.5 字/秒基线——原声夹着、解说块短，慢半拍就拖。写稿先按「解说总秒数 × 6.3」估字数，再用 `pvk tts` 整稿一次合成（默认 edge 后端 + `--unit block`；要用火山音色悠悠君子才加 `--backend volc`）；删句就按最终稿整稿重配，不许剪接补。
 
 ## 镜头怎么排
 
@@ -90,7 +90,7 @@
 1  找源片     B 站多路候选（那期 6 个候选，选 852×480 第 1 集 7 分钟片段）——要带原声，避开 UP 主台词外字幕多的版本
 2  通读原片   接触表 + ASR/字幕时间轴，标出原声段和可用镜头；排出 原声段 / 解说块 交替结构 plan.BLOCKS
 3  写解说稿   只写潜台词；按 6.3 字/秒 估字数；pvk lines → lines.json
-4  配音       pvk tts --backend volc --unit block --voice ... --speed 1.2 → timeline.json（删句后按最终稿重配）
+4  配音       pvk tts --voice ... --speed 1.2 → timeline.json（默认 edge 整稿 block；火山才加 --backend volc；删句后按最终稿重配）
 5  排镜头     SHOTS: 每句 id → (cam, mode m/z/f, box)；避开原声区间、UP 主旁白字幕区间、上一句机位
 6  做素材     make_assets：title_layer.png + sub.ass（解说字幕）
 7  出片       build：逐段 seg_###.mp4 → concat demuxer → _base.mp4；音频混音 → loudnorm → 终编叠标题层和 ASS

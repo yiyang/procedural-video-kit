@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.3.4 — 默认后端明确为 edge（12-25）
+
+- **默认值复核**：`pvk tts --backend` 与 `tts.build(backend=)` 本来就默认 `edge`；这次把命令行 help、`pvk doctor` 输出写明「默认 edge（免费，整稿 block）；volc 仅在明确点名时用」。
+- **文档统一口径**：SKILL §1/§7、README、`docs/tts-first.md`、`docs/commentary.md`、`docs/volc-tts.md` 的示例命令改为默认 edge（不写 `--backend`），volc 降为可选后端（用户点名才切）。保留火山整稿 block 的既有能力与音色表。
+- 说明：edge 默认音色 `zh-CN-YunjianNeural` 是男声；知性女声用 `zh-CN-XiaoxiaoNeural`（一器一理沿用）。edge 与火山语速刻度不同，speed 要实测定。
+
 ## 0.3.3 — Edge 也默认整稿一次读（12-25）
 
 - **`--unit block` 支持 `--backend edge`**：`pvk/tts.py` 抽出 `_assemble_block` 供 edge / volc 共用，新增 `_build_block_edge`。edge 整篇一次请求，WordBoundary 逐词 cue 经 `_align_line_spans` 回填每句 `start`/`spk_end`/`words`；块缓存同在 `blocks/`，支持 `act` 按幕、`--block-chars`、`--block-gap`。单音色单语速，逐行 voice/rate/pitch 不生效（多人对话用 `--unit line`）。

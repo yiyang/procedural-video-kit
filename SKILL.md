@@ -25,7 +25,7 @@ pvk doctor                       # 环境五项：ffmpeg / chromium / tts / 字�
 # 素材：yt-dlp 自己取（仓库不附带抓取实现）
 # yt-dlp "https://www.bilibili.com/video/BV..." -o work/clips/ep.mp4   # B 站机房 IP 会 412，用 web 接口
 pvk lines script.md --out lines.json   # 或直接手写 lines.json
-pvk tts lines.json --out work/audio --backend volc --unit block --speed 1.12 --srt work/cut.srt
+pvk tts lines.json --out work/audio --speed 1.12 --srt work/cut.srt   # 默认 edge，整稿 block
 pvk audit work/audio/timeline.json     # 零 FAIL 才渲
 pvk aligncheck work/audio/timeline.json  # 火山后端闸门：字级对齐拼回=稿子 + 逐句切 wav 验有声（零 FAIL 才往下）
 pvk readcheck . --timeline work/audio/timeline.json   # 验读：屏幕上每块字停够读完没有（零 BAD 才渲）
@@ -242,15 +242,23 @@ const e = PVK.at(t, hit, 0.5);
 PVK.hideSubtitles();   // 模板已自动 loadTimeline()，内置字幕画家已经在工作
 ```
 
-## 7. 配音：两个 backend
+## 7. 配音：默认 edge，火山按需
+
+**默认 backend 是 `edge`（2026-12-25 定）**：免费、零配置，整稿 `--unit block` 一次读完，WordBoundary 逐词回填每句。日常片、正式片都用它；只有用户明确点名要火山才加 `--backend volc`。
 
 | backend | 适用 | 说明 |
 |---|---|---|
-| `edge` | 草稿、没 key | 免费神经语音，零配置；默认同样整稿一次读（WordBoundary 逐词回填每句） |
-| `volc` | **正式交付** | 火山 Seed TTS 3.0：音色像真人、有情绪、**同一次响应里带字词级对齐** |
+| `edge`（默认） | **日常与正式交付** | 免费神经语音，零配置；整稿一次读（WordBoundary 逐词回填每句）；默认音色 `zh-CN-YunjianNeural`（男声），知性女声用 `zh-CN-XiaoxiaoNeural` |
+| `volc` | 用户点名时 | 火山 Seed TTS 3.0：音色更像真人、支持情绪、同一次响应带字词级对齐与 `groups`；要 `VOLC_API_KEY` |
 | `silent` | CI / 离线 | 只算时长，不合成 |
 
 ```bash
+# 默认 edge（不写 --backend 就是 edge）
+pvk tts lines.json --out work/audio --voice zh-CN-XiaoxiaoNeural --speed 1.1 --srt work/cut.srt
+```
+
+```bash
+# 只有用户明确要火山时才切
 export VOLC_API_KEY=...        # 不要写进脚本或提交进仓库
 pvk tts lines.json --out work/audio --backend volc --unit block \
     --voice multi_male_m191_v3_uranus_bigtts --speed 1.1 --emotion serious \
@@ -263,7 +271,7 @@ pvk tts lines.json --out work/audio --backend volc --unit block \
 - 一次请求只用一个音色和一个 emotion，逐行的 `rate`/`pitch`/`emotion` 在整稿模式不生效；停顿、重音、句间呼吸交给模型。
 - 字级 alignment 回来后再回填到每一句：`timeline.json` 记 `unit: "block"`，每句 `start`/`spk_end` 由首末字定，`end` 算到下一句开口前，`words`/`groups` 照旧可锚字；`blocks/` 下缓存整块 wav 与对齐。
 - 成本反而低：整篇一次调用，不再是 78 句 78 次。
-- 已实测：2026-12-20~21 科普老杨第 13、14 期（小天 1.1）整稿一块合成跑通并交付，正式交付都用它。
+- 已实测：2026-12-20~21 科普老杨第 13、14 期（小天 1.1）整稿一块合成跑通并交付；这是火山路子。默认仍走 edge 整稿 block。
 - **edge 整稿同构**（2026-12-25）：edge 默认也整篇一次请求，用 WordBoundary 逐词 cue 按同样算法回填每句，块缓存同样在 `blocks/`；支持 `act` 按幕、`--block-chars`、`--block-gap`。edge 没有 `groups`（按句兜底）、没有 emotion；整稿模式单音色单语速，逐行 voice/rate/pitch 不生效——多人对话或逐句变调请显式 `--unit line`。
 
 volc 的时间轴多给两样东西：`groups`（按标点切出的短语级 cue）和 `spk_end`（最后一个字说完的时刻）。按 `spk_end` 算句间停顿——神经语音片段尾部垫了静音，用 `end` 算会虚高甚至出负数。

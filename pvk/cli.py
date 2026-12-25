@@ -93,9 +93,10 @@ def cmd_doctor(a) -> int:
         line("edge-tts", "pip install edge-tts", False)
 
     import os as _os
+    line("tts default", "edge-tts (free, block mode)")
     has_key = bool(_os.environ.get("VOLC_API_KEY") or _os.environ.get("PVK_VOLC_API_KEY"))
-    line("volc tts", "key set" if has_key else "no key (export VOLC_API_KEY=...) — edge still works",
-         True)
+    line("volc tts", "key set (optional; only when asked)" if has_key
+         else "no key (optional; only when asked)", True)
 
     for name, path in (("blender", shutil.which("blender")),
                        ("blender", "/opt/blender/blender")):
@@ -264,7 +265,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("lines", help="lines.json (strings, [text,rate,pitch] tuples, or objects)")
     t.add_argument("--out", default="work/audio")
     t.add_argument("--voice", default="zh-CN-YunjianNeural")
-    t.add_argument("--backend", default="edge", choices=["edge", "volc", "silent"])
+    t.add_argument("--backend", default="edge", choices=["edge", "volc", "silent"],
+                   help="默认 edge（免费，整稿 block）；volc 仅在明确点名要火山时用")
     t.add_argument("--speed", type=float, default=1.0, help="global rate multiplier, e.g. 1.15")
     t.add_argument("--head", type=float, default=0.6, help="silence before the first line")
     t.add_argument("--gap-min", type=float, default=0.22)

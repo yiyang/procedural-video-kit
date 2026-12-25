@@ -15,14 +15,13 @@
 
 | backend | 适用 | 说明 |
 |---|---|---|
-| `edge` | 草稿、没 key | 免费神经语音，零配置 |
-| `volc` | 正式交付 | 火山引擎 Seed TTS 3.0：音色像真人、支持情绪、同一次流式响应里带**字词级对齐** |
+| `edge`（默认） | 日常与正式交付 | 免费神经语音，零配置；整稿 `--unit block` 一次读（WordBoundary 逐词回填） |
+| `volc` | 用户点名时 | 火山引擎 Seed TTS 3.0：音色像真人、支持情绪、同一次流式响应里带**字词级对齐** |
 | `silent` | CI / 离线 | 只算时长，不合成 |
 
 ```bash
-export VOLC_API_KEY=...
-pvk tts lines.json --out work/audio --backend volc --unit block \
-    --voice multi_male_m191_v3_uranus_bigtts --speed 1.12 --srt work/cut.srt
+pvk tts lines.json --out work/audio --voice zh-CN-XiaoxiaoNeural --speed 1.12 --srt work/cut.srt
+# 默认 backend 是 edge（免费）；只有明确要火山才加：--backend volc --voice multi_male_m191_v3_uranus_bigtts
 ```
 
 `--unit block` 是默认（edge 与 volc 通用）：把最终稿整篇（或按幕 `act`、`--block-chars`）一次送，句间停顿和呼吸交给模型，再拿字级对齐回填每句——逐句发请求会让每句重新起调。volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）；edge 用 WordBoundary 逐词回填。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
@@ -144,7 +143,7 @@ pvk lines script.md --out lines.json       # 按标点自动切
 
 ```bash
 pvk tts lines.json --out work/audio --speed 1.15 --srt work/cut.srt
-# 正式交付换火山：--backend volc --voice multi_male_m191_v3_uranus_bigtts
+# 默认 edge；只有明确要火山才加：--backend volc --voice multi_male_m191_v3_uranus_bigtts
 ```
 
 **3. 体检。** 这一步拦掉的是"听起来累"的片子，不是错别字：
