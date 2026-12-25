@@ -275,8 +275,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--per-line", type=int, default=14, help="subtitle chars per row for the SRT")
     t.add_argument("--api-key", help="volc: API key (default reads $VOLC_API_KEY)")
     t.add_argument("--emotion", help="volc: happy|sad|angry|surprised|fearful|disgusted|calm|serious")
-    t.add_argument("--unit", default="line", choices=["line", "block"],
-                   help="volc: line=逐句请求（旧行为，句间起调断层）; block=整稿/按幕/按块一次请求，停顿交给模型（推荐）")
+    t.add_argument("--unit", default="block", choices=["line", "block"],
+                   help="block（默认，edge/volc 通用）=整稿/按幕/按块一次请求，停顿交给模型; line=逐句请求（多人对话/逐句改语速时用）")
     t.add_argument("--block-chars", type=int, default=0,
                    help="unit=block: 每块字符上限，0=整篇一次；lines 每行带 act 字段时自动按幕切")
     t.add_argument("--block-gap", type=float, default=0.45, help="unit=block: 块与块之间的静音秒数")

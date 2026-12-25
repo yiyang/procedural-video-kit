@@ -25,7 +25,7 @@ pvk tts lines.json --out work/audio --backend volc --unit block \
     --voice multi_male_m191_v3_uranus_bigtts --speed 1.12 --srt work/cut.srt
 ```
 
-`--unit block` 把最终稿整篇（或按幕）一次送，句间停顿和呼吸交给模型，再拿字级对齐回填每句——逐句发请求会让每句重新起调。volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
+`--unit block` 是默认（edge 与 volc 通用）：把最终稿整篇（或按幕 `act`、`--block-chars`）一次送，句间停顿和呼吸交给模型，再拿字级对齐回填每句——逐句发请求会让每句重新起调。volc 的时间轴多给 `groups`（短语级 cue）和 `spk_end`（最后一个字说完的时刻）；edge 用 WordBoundary 逐词回填。协议细节见 [`docs/volc-tts.md`](docs/volc-tts.md)。
 
 配音交付前过两道闸：`pvk aligncheck work/audio/timeline.json`（字级对齐拼回稿子 + 逐句切 wav 验有声，火山后端必过）和 `pvk readcheck . --timeline work/audio/timeline.json`（屏幕上每块字停够读完）。`pvk asrcheck` 只作参考，别拿 Whisper 小模型回检火山 TTS。
 
@@ -133,14 +133,14 @@ cd examples/hello && ./build.sh  # 12 句 → 38 秒成片
 pvk lines script.md --out lines.json       # 按标点自动切
 ```
 
-`lines.json` 每行可以带不同的语速语调，这是"不像机器朗读"的关键：
+`lines.json` 每行可以带不同的语速语调——只在 `--unit line` 逐句模式下生效；默认整稿模式全片一个 `--speed`：
 
 ```json
 [{ "text": "三档价格，其实是一张成本结构图。", "rate": "+6%", "pitch": "+0Hz" },
  { "text": "最便宜那档，看着最划算。", "rate": "-3%", "pitch": "-1Hz" }]
 ```
 
-**2. 配音 + 时间轴。** 逐句合成，句间留呼吸，全局倍率一次调完：
+**2. 配音 + 时间轴。** 默认整稿一次读完（`--unit block`，edge 和 volc 都一样）；多人对话要逐句换音色/语速才加 `--unit line`：
 
 ```bash
 pvk tts lines.json --out work/audio --speed 1.15 --srt work/cut.srt

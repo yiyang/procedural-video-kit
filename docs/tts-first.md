@@ -18,7 +18,7 @@
 ```
 1  写稿        一句一行，≤22 字，数字口语化
 2  拆句        pvk lines script.md --out lines.json
-3  配音        pvk tts ... --backend volc --unit block --srt cut.srt   ← 整稿一次，定下全部时间
+3  配音        pvk tts ... --backend volc --srt cut.srt   ← 默认 --unit block 整稿一次（edge 同），定下全部时间
 4  体检        pvk audit timeline.json                       ← 零 FAIL 才往下
 5  读时间轴    打印每句 start / end / spk_end，自己看一遍节奏
 6  排幕表      一句一档：每句要什么画面、什么图元、哪个动作

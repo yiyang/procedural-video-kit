@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.3.3 — Edge 也默认整稿一次读（12-25）
+
+- **`--unit block` 支持 `--backend edge`**：`pvk/tts.py` 抽出 `_assemble_block` 供 edge / volc 共用，新增 `_build_block_edge`。edge 整篇一次请求，WordBoundary 逐词 cue 经 `_align_line_spans` 回填每句 `start`/`spk_end`/`words`；块缓存同在 `blocks/`，支持 `act` 按幕、`--block-chars`、`--block-gap`。单音色单语速，逐行 voice/rate/pitch 不生效（多人对话用 `--unit line`）。
+- **默认值改了**：`pvk tts --unit` 与 `tts.build(unit=)` 默认从 `line` 改为 `block`（edge 与 volc 一致）；`--unit line` 保留为多人对话/逐句变调的回退。`--backend silent` 传 block 会明确报错。
+- **文档**：SKILL §2/§7/§10/§11、README、`docs/tts-first.md`、`docs/volc-tts.md`、`docs/pitfalls.md` 同步「默认整稿」；并并入 runtime `pvk/render.py` 启动参数精简（去掉 swiftshader GL 参数）。
+- 实测：edge 3 句默认整稿一轮合成 → `unit: block`、3 句 word 回填、`aligncheck` 对齐与能量全过、`audit` 零 FAIL；重复运行命中缓存；`act` 切两块正常；`--unit line` 回退正常。
+
 ## 0.3.2 — 对齐闸 `pvk aligncheck`、readcheck/asrcheck 入仓（12-22）
 
 - **新增 `pvk/aligncheck.py` + `pvk aligncheck`**：火山后端交付闸。逐句把 `words[].w` 拼回去和 `text` 一字不差，再按 `start`→`spk_end` 切 `voice.wav` 验每句有声（RMS ≥ −45 dBFS、≥ 0.15s）。`pvk asrcheck` 降为参考项（12-22 实测 Whisper small 同音字误报近四成，不能当闸门）。

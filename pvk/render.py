@@ -137,9 +137,6 @@ def _launch_opts() -> dict:
         "args": [
             "--disable-dev-shm-usage",
             "--no-sandbox",
-            "--use-gl=angle",
-            "--use-angle=swiftshader",
-            "--enable-unsafe-swiftshader",
         ],
     }
     if chrome:

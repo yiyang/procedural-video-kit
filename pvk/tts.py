@@ -148,7 +148,8 @@ def load_lines(path: str | Path, default_voice: str) -> list[dict]:
 # 句内语速 4.63~8.55 字/秒（均 6.01，句间标准差 0.81），说话段平均电平从
 # −28.4 到 −20.2 dB 差 8 dB。修法是换生成单位：把最终稿整篇（或按幕、按块）
 # 送一次，停顿和呼吸交给模型，再拿字级对齐回填到每一句。
-# 旧逐句模式保留为 --unit line（默认不变，向后兼容）。
+# 2026-12-25 起 edge 与 volc 的默认都是 --unit block（整稿一气读完）；
+# 逐句模式保留为 --unit line，只在多人对话、逐句改语速/音色时显式指定。
 
 
 def _norm_chars(text: str) -> str:
@@ -276,49 +277,19 @@ def _align_line_spans(block: list[dict], cues: list[dict]) -> list[list[float]]:
     return [[round(sp[0], 3), round(sp[1], 3)] for sp in spans]  # type: ignore[index]
 
 
-def _build_block_volc(
+def _assemble_block(
     lines: list[dict],
+    blocks: list[list[dict]],
+    pieces: list[tuple],
     out_dir: Path,
     voice: str,
+    backend: str,
     speed: float,
-    emotion: str | None,
-    key: str,
     head: float,
     fps: int,
-    block_chars: int = 0,
     block_gap: float = 0.45,
 ) -> dict:
-    import hashlib
-
-    from . import volc as volc_mod
-
-    if voice not in volc_mod.VOLC_VOICES:
-        raise SystemExit(
-            f"volc 音色 ID 不存在：{voice!r}。\n可用音色见 pvk/volc.py 的 VOLC_VOICES，或官方音色表。")
-    blocks = _split_blocks(lines, block_chars)
-    blocks_dir = out_dir / "blocks"
-    blocks_dir.mkdir(exist_ok=True)
-
-    pieces = []
-    for bi, blk in enumerate(blocks):
-        text = _block_text(blk)
-        h = hashlib.md5(f"{voice}|{speed:.3f}|{emotion}|block|{text}".encode()).hexdigest()[:10]
-        wav = blocks_dir / f"b{bi:02d}_{h}.wav"
-        cue = blocks_dir / f"b{bi:02d}_{h}.words.json"
-        fresh = not (wav.exists() and cue.exists())
-        if fresh:
-            audio, groups = volc_mod.synth(text, voice, key, speed=speed, emotion=emotion)
-            mp3 = blocks_dir / f"b{bi:02d}_{h}.mp3"
-            mp3.write_bytes(audio)
-            to_wav(mp3, wav)
-            mp3.unlink(missing_ok=True)
-            volc_mod.write_sidecar(cue, groups)
-            time.sleep(0.25)  # stay under the per-second rate limit
-        side = json.loads(cue.read_text(encoding="utf-8"))
-        pieces.append((bi, blk, text, wav, side.get("words") or [], side.get("groups") or []))
-        print(f"  block {bi + 1}/{len(blocks)}: {len(blk)} lines, {len(text)} chars, "
-              f"{'synthesised' if fresh else 'cached'}", flush=True)
-
+    """edge / volc 共用：把整块音频拼成 voice.wav，用字级 cue 回填每句起止。"""
     # 音量：块音频原样拼，块间垫 block_gap；总长按样本数算死，和字级时间同源
     parts = [silence(head)]
     cursor = head
@@ -385,7 +356,7 @@ def _build_block_volc(
     total = round(cursor, 3)
     timeline = {
         "voice": voice,
-        "backend": "volc",
+        "backend": backend,
         "unit": "block",
         "speed": speed,
         "fps": fps,
@@ -405,6 +376,101 @@ def _build_block_volc(
     return timeline
 
 
+def _build_block_volc(
+    lines: list[dict],
+    out_dir: Path,
+    voice: str,
+    speed: float,
+    emotion: str | None,
+    key: str,
+    head: float,
+    fps: int,
+    block_chars: int = 0,
+    block_gap: float = 0.45,
+) -> dict:
+    import hashlib
+
+    from . import volc as volc_mod
+
+    if voice not in volc_mod.VOLC_VOICES:
+        raise SystemExit(
+            f"volc 音色 ID 不存在：{voice!r}。\n可用音色见 pvk/volc.py 的 VOLC_VOICES，或官方音色表。")
+    blocks = _split_blocks(lines, block_chars)
+    blocks_dir = out_dir / "blocks"
+    blocks_dir.mkdir(exist_ok=True)
+
+    pieces = []
+    for bi, blk in enumerate(blocks):
+        text = _block_text(blk)
+        h = hashlib.md5(f"{voice}|{speed:.3f}|{emotion}|block|{text}".encode()).hexdigest()[:10]
+        wav = blocks_dir / f"b{bi:02d}_{h}.wav"
+        cue = blocks_dir / f"b{bi:02d}_{h}.words.json"
+        fresh = not (wav.exists() and cue.exists())
+        if fresh:
+            audio, groups = volc_mod.synth(text, voice, key, speed=speed, emotion=emotion)
+            mp3 = blocks_dir / f"b{bi:02d}_{h}.mp3"
+            mp3.write_bytes(audio)
+            to_wav(mp3, wav)
+            mp3.unlink(missing_ok=True)
+            volc_mod.write_sidecar(cue, groups)
+            time.sleep(0.25)  # stay under the per-second rate limit
+        side = json.loads(cue.read_text(encoding="utf-8"))
+        pieces.append((bi, blk, text, wav, side.get("words") or [], side.get("groups") or []))
+        print(f"  block {bi + 1}/{len(blocks)}: {len(blk)} lines, {len(text)} chars, "
+              f"{'synthesised' if fresh else 'cached'}", flush=True)
+
+    return _assemble_block(lines, blocks, pieces, out_dir, voice, "volc", speed, head, fps,
+                           block_gap=block_gap)
+
+
+def _build_block_edge(
+    lines: list[dict],
+    out_dir: Path,
+    voice: str,
+    speed: float,
+    head: float,
+    fps: int,
+    block_chars: int = 0,
+    block_gap: float = 0.45,
+) -> dict:
+    """edge-tts 的整稿（或按幕/按块）模式：整篇一次请求，WordBoundary 回填每句。
+
+    和 volc 版同构：按 act / block_chars 切块（默认整篇一块），块音频缓存在
+    blocks/，再用 _align_line_spans 把逐词 cue 映射回每句。整稿模式只用
+    --voice 与 --speed，逐行的 voice / rate / pitch 不生效；多人对话走 --unit line。
+    """
+    import hashlib
+
+    blocks = _split_blocks(lines, block_chars)
+    blocks_dir = out_dir / "blocks"
+    blocks_dir.mkdir(exist_ok=True)
+    rate = normalize_rate(None, speed)
+    pitch = "+0Hz"
+    pieces: list[tuple] = []
+
+    async def synth_blocks() -> None:
+        for bi, blk in enumerate(blocks):
+            text = _block_text(blk)
+            h = hashlib.md5(f"{voice}|{rate}|{pitch}|wb-block|{text}".encode()).hexdigest()[:10]
+            wav = blocks_dir / f"b{bi:02d}_{h}.wav"
+            cue = blocks_dir / f"b{bi:02d}_{h}.words.json"
+            fresh = not (wav.exists() and cue.exists())
+            if fresh:
+                mp3 = blocks_dir / f"b{bi:02d}_{h}.mp3"
+                words = await _edge_save(text, voice, rate, pitch, mp3)
+                to_wav(mp3, wav)
+                mp3.unlink(missing_ok=True)
+                cue.write_text(json.dumps(words, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            cues = json.loads(cue.read_text(encoding="utf-8"))
+            pieces.append((bi, blk, text, wav, cues, []))
+            print(f"  block {bi + 1}/{len(blocks)}: {len(blk)} lines, {len(text)} chars, "
+                  f"{'synthesised' if fresh else 'cached'}", flush=True)
+
+    asyncio.run(synth_blocks())
+    return _assemble_block(lines, blocks, pieces, out_dir, voice, "edge", speed, head, fps,
+                           block_gap=block_gap)
+
+
 def build(
     lines_path: str | Path,
     out_dir: str | Path,
@@ -418,7 +484,7 @@ def build(
     fps: int = 24,
     api_key: str | None = None,
     emotion: str | None = None,
-    unit: str = "line",
+    unit: str = "block",
     block_chars: int = 0,
     block_gap: float = 0.45,
 ) -> dict:
@@ -438,14 +504,19 @@ def build(
         merged.append(ln)
     lines = merged
 
-    if unit == "block" and backend != "volc":
-        raise SystemExit("--unit block 目前只支持 --backend volc（整段字级对齐来自 volc 的 alignment 事件）")
+    if unit == "block" and backend not in ("volc", "edge"):
+        raise SystemExit("--unit block 支持 --backend edge / volc；--backend silent 请用 --unit line")
 
     clips_dir = out_dir / "lines"
     clips_dir.mkdir(exist_ok=True)
 
     if backend == "edge":
         import hashlib
+
+        if unit == "block":
+            # 整篇（或按幕/按块）一次请求，WordBoundary 逐词 cue 回填每句
+            return _build_block_edge(lines, out_dir, voice, speed, head, fps,
+                                     block_chars=block_chars, block_gap=block_gap)
 
         async def all_lines():
             for ln in lines:
