@@ -125,6 +125,12 @@ cd examples/hello && ./build.sh  # 12 句 → 38 秒成片
 
 示例成片（12 句，38 秒，1080×1920）：[hello.mp4](https://aka.doubaocdn.com/s/uVCY20rilY)
 
+栏目的最小可复现样片，各带 `build.sh`、`scene.js`、`cover.png`、`sample.mp4`：
+
+- `examples/window_quote/` 小窗引述，21 秒《地球升起》
+- `examples/one_machine/` 一器一理，19.5 秒 B-52（真照片 + 蓝图矢量）
+- `examples/blueprint_essay/` 观点片，18.7 秒《发布会欠的账》（暗场蓝图 + 大字）
+
 ## 写一条自己的片子
 
 **1. 稿子拆句。** 一句一行，每句 ≤ 22 字。字幕一行 ≤ 14 字。超了就拆，不要缩字号。
@@ -212,6 +218,9 @@ templates/      canvas / svg / three 三种薄壳
 tools/          commentary_build.py（影视解读逐句切镜头）· cover.py（3:4 封面）
 blender/        bpy 场景模板（实验性）
 examples/hello  12 句、5 幕的完整示例
+examples/window_quote   小窗引述模板（21 秒样片）
+examples/one_machine    一器一理模板（B-52 样片）
+examples/blueprint_essay 观点片模板（《发布会欠的账》样片）
 ```
 
 ## License

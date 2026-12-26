@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.3.6 — 观点片与一器一理样片模板
+
+- 新增 `examples/one_machine/`：一器一理 B-52 样片（19.51 秒、6 句、1080×1920/24fps、Edge 晓晓 1.05），公版 U.S. Air Force 照片开场＋Canvas 2D 蓝图俯视、尺寸线、四个双联吊舱逐台点亮、机翼油箱灌油、1952→2050s 时间线；带 `build.sh`、`scene.js`、`lines.json`、`cover.png`、`sample.mp4`、`sample.srt`、图源 README。readcheck 12/12、QC pass（−19.6 dB / peak −3.8 dB，468 帧）。
+- 新增 `examples/blueprint_essay/`：观点片《发布会欠的账》样片（18.72 秒、5 句、1080×1920/24fps、Edge 云健 1.15），暗场蓝图＋大字标题，四段：标题→每一场都说/时间表很短→账本摊开→年底对账；带 `build.sh`、`scene.js`、`lines.json`、`cover.png`、`sample.mp4`、`sample.srt`、README。readcheck 23/23、QC pass（−25.1 dB / peak −5.5 dB，449 帧）。
+- 两个 `build.sh` 一条命令跑完 tts→audit→readcheck→render→compose→qc；README、`docs/series.md`、`SKILL.md` 补样片入口。
+
 ## 0.3.5 — 小窗引述模板、新栏目与 12-26 新增注意点
 
 - **并入 12-26「小窗引述」模板**：`docs/window-quote.md`＋`examples/window_quote/`（纯黑底、来源名、三行大标题、macOS 风格 992×742 小窗硬切翻页、底部蓝引号白粗字幕；自带 `snap.py`/`music.py`/`scene.js`/`build.sh` 与 21 秒样片《地球升起》）。`work/` 产物不入库。
