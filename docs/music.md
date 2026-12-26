@@ -59,6 +59,8 @@ pvk compose --frames work/frames/frames --voice work/audio/voice.wav \
 
 口播片 BGM 压在 -26dB 左右，MV 没有旁白就压到 -6dB 以内。`compose` 已带 `normalize=0`，人声不会被 amix 吃掉音量。
 
+**12-26 多期实测补充**：口播片 BGM 通常压在人声下约 18~19dB（小窗引述 `--bgm-db -18`、机械原理约 19dB），人声起时侧链/自动压低、句间半秒空隙略抬、片尾淡出；加配乐只重混音轨不重渲画面，重验峰值与 LUFS（各期 −23.5~−25.9 LUFS、峰值 −1.1~−6.3 dB）。**edge 人声 `voice.wav` 是单声道，配乐 wav 是双声道**：直接 `pvk compose --bgm` 会因 amix 上混每声道掉 3dB，先把人声 `ffmpeg -af "pan=stereo|c0=c0|c1=c0"` 无损转双声道再混（实测整片 mean 从 −19.6 掉到 −22.1）。配乐几乎听不到时查整轨增益，别只加 `--bgm-db` 到盖过人声（穿越老杨曾整轨 +12dB 才听清）。
+
 ## 还没上手的两件：真拨弦与拟音层（2026-12-22 记，来源 lemo-opuscar）
 
 上面古筝是"正弦 + 谐波"假装的拨弦，安静铺底够用，独奏会露馅。lemo-opuscar（github.com/lemomo-ai/lemo-opuscar，代码 MIT）有两个现成法子，真要做古风/古画题材时再取：

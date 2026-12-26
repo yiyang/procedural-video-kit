@@ -38,6 +38,7 @@ pvk tts lines.json --out work/audio --voice zh-CN-XiaoxiaoNeural --speed 1.12 --
 | [`docs/music.md`](docs/music.md) | numpy 程序化配乐 + 卡点元数据 |
 | [`docs/pitfalls.md`](docs/pitfalls.md) | PVK 短板、用法教训、环境差异、检查清单 |
 | [`docs/reproduce.md`](docs/reproduce.md) | 复现旧片 |
+| [`docs/window-quote.md`](docs/window-quote.md) | 小窗引述模板：992×742 小窗翻页、抓素材、配乐与混音 |
 | [`docs/series.md`](docs/series.md) | 在跑的栏目档案：规格、音色、语速、封面、已做清单 |
 
 ## 为什么不用 AI 生图
