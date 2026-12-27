@@ -39,6 +39,8 @@ pvk tts lines.json --out work/audio --voice zh-CN-XiaoxiaoNeural --speed 1.12 --
 | [`docs/pitfalls.md`](docs/pitfalls.md) | PVK 短板、用法教训、环境差异、检查清单 |
 | [`docs/reproduce.md`](docs/reproduce.md) | 复现旧片 |
 | [`docs/window-quote.md`](docs/window-quote.md) | 小窗引述模板：992×742 小窗翻页、抓素材、配乐与混音 |
+| [`docs/star-scout.md`](docs/star-scout.md) | 开源星探模板：9:16 竖屏三段式、六页结构、科技风配乐、换期流程与坑 |
+| [`docs/ops-playbook.md`](docs/ops-playbook.md) | 运营复盘与发布方法：结构诊断、双档发布、两周聚焦、选题池与止损线 |
 | [`docs/series.md`](docs/series.md) | 在跑的栏目档案：规格、音色、语速、封面、已做清单 |
 
 ## 为什么不用 AI 生图
@@ -130,6 +132,7 @@ cd examples/hello && ./build.sh  # 12 句 → 38 秒成片
 - `examples/window_quote/` 小窗引述，21 秒《地球升起》
 - `examples/one_machine/` 一器一理，19.5 秒 B-52（真照片 + 蓝图矢量）
 - `examples/blueprint_essay/` 观点片，18.7 秒《发布会欠的账》（暗场蓝图 + 大字）
+- `examples/star_scout/` 开源星探，59.95 秒《Argus》（9:16 竖屏三段式 + 真截图 + 128 BPM 电子配乐）
 
 ## 写一条自己的片子
 

@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.3.9 — 开源星探竖屏模板 + 运营方法论
+
+- **新增开源星探栏目模板**：并入 `examples/star_scout/`（`scene.js`、`lines.json`、`build.sh`、`music.py`、`cover.py`、`srt.py`、三张真图、`sample.mp4` 59.95s、`sample.srt`、`cover.png`、`口播稿.md`）与 `docs/star-scout.md`。9:16 竖屏三段式（上介绍／中舞台划重点动效／下「划重点」条＋自绘粗白字幕），六页 hook→pain→bench→features→shot→steps；Edge 云健 1.3、128 BPM A 小调电子配乐、人声先 `pan=stereo` 再 `--bgm-db -16`；第一期《Argus》1439 帧、readcheck 83/83、QC pass。用户明确否掉 16:9 横版，定稿为 9:16。
+- **新增运营方法论**：`docs/ops-playbook.md` 记复盘框架与发布方法（结构诊断、固定节目单、1 主＋1 副双档制、两周聚焦、选题池查重、验收止损），不记账号后台明细、粉丝画像与具体排期。
+- **SKILL.md**：§3.7 补运营方法论摘要、开源星探栏目条、海外新奇第二期《每次只偷一根内存条》进度；§10 坑表补 `D.text` 重置 globalAlpha、readcheck 不认父级 transform、字幕硬拆词三条；description 加开源星探/开源推荐/GitHub Trending 触发词。
+- **docs/series.md**：升为十四个系列，新增第 14 节开源星探，补云健 1.3 音色落点、海外新奇第二期档案。
+- README 补 `docs/star-scout.md`、`docs/ops-playbook.md` 与星探样片入口；`pyproject.toml` 升 0.3.9。
+
 ## 0.3.7 — 内容总则写入 SKILL.md
 
 - SKILL.md 在「在跑的栏目」之前新增 §3.6「内容总则：选题与成片红线（所有板块编辑必读）」，11 节全文落盘：受众与唯一验收标准、选题四问、主号三条主线与板块换皮、标题封面、开头 15 秒、主体三层结构、画面与声音、结尾三件套、红线、交稿自检五问、发布纪律与 T+3 验收（3 秒 70% / 完播 18% / 转发 1% / 每万播放净增 50）。
