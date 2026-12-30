@@ -55,7 +55,7 @@ pvk tts lines.json --out work/audio --voice zh-CN-XiaoxiaoNeural --speed 1.12 --
 
 ## 素材从哪来
 
-仓库不附带抓取实现，素材自己用 `yt-dlp` + `ffmpeg` 取：
+仓库带 `pvk fetch / frames / sheet / bili` 这层封装，也可以直接用 `yt-dlp` + `ffmpeg` 取：
 
 ```bash
 yt-dlp "<url>" -o work/clips/ep.mp4                              # 取正片
@@ -75,13 +75,13 @@ ffmpeg -pattern_type glob -i 'work/clips/A/*.jpg' -vf "scale=300:-1,tile=6x5" \
 
 ## 栏目 LOGO
 
-仓库**不附带** LOGO（`assets/` 是栏目自己的品牌资产）。把自己的 PNG 放进 `assets/logo.png`（白版）和 `assets/logo_dark.png`（深墨版），`pvk render` 就会叠在每帧右上角；文件不存在就干净地不叠，不会报错。
+仓库自带默认的「熊猫说说」LOGO（`assets/logo.png` 白版、`assets/logo_dark.png` 深墨版），`pvk render` 会把它叠在每帧右上角；想换成自己的，用同名 PNG 覆盖即可。文件不存在就干净地不叠，不会报错。
 
 `--logo-tone auto` 按底色亮度自动选，`--logo auto|on|off`、`--logo-w 190` 可调；`--backend html` 复现旧片时默认关，因为旧页面自己会画。
 
 ## 素材抓取
 
-仓库**不附带** `pvk/material.py`（B 站匿名抓取实现）和 `docs/materials.md`。`pvk fetch / frames / sheet / bili / compare` 这几个子命令在缺失时会给出明确提示而不是崩溃。要用的话自己实现一个 `pvk/material.py`，或者直接用 `yt-dlp`。
+`pvk fetch / frames / sheet / bili / compare` 的实现在 `pvk/material.py`，平台差异与用法见 [`docs/materials.md`](docs/materials.md)；没装 `yt-dlp` 时这些子命令会给出明确提示而不是崩溃。
 
 ## 复现旧片
 
@@ -224,6 +224,7 @@ examples/hello  12 句、5 幕的完整示例
 examples/window_quote   小窗引述模板（21 秒样片）
 examples/one_machine    一器一理模板（B-52 样片）
 examples/blueprint_essay 观点片模板（《发布会欠的账》样片）
+examples/star_scout      开源星探模板（59.95 秒《Argus》竖屏样片）
 ```
 
 ## License
