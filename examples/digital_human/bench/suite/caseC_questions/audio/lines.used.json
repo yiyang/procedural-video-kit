@@ -1,0 +1,58 @@
+[
+  {
+    "text": "你有没有遇到过这种情况？",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 0
+  },
+  {
+    "text": "明明每一步都按流程走了，结果还是不对！",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 1
+  },
+  {
+    "text": "问题出在哪？",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 2
+  },
+  {
+    "text": "多半不在最后那一步，而在最开始的假设。",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 3
+  },
+  {
+    "text": "你敢不敢把自己的方案，交给别人挑毛病？",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 4
+  },
+  {
+    "text": "别怕被问住，被问住的地方才是真问题！",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 5
+  },
+  {
+    "text": "下一次开会，不妨先问一句：",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 6
+  },
+  {
+    "text": "我们到底在解决什么？",
+    "rate": "+0%",
+    "pitch": "+0Hz",
+    "voice": "zh-CN-YunjianNeural",
+    "i": 7
+  }
+]

@@ -1,6 +1,6 @@
 ---
 name: voiceover-video
-description: "口播视频流水线：找素材 → 一份稿子 → 逐句配音 → 精确时间轴 → 矢量信息画面 → 竖屏成片。面向知识讲解、财经科普、历史地理类口播，画面由代码绘制（Canvas / SVG / Three.js），真实影像用 yt-dlp / B 站接口取，不调用图像生成模型、不消耗积分。配音可选 edge-tts（免费）或火山引擎 Seed TTS 3.0（带字词级对齐与情绪）。也覆盖影视剪辑解说（原声＋解说混剪，以及无原声时的静音解说）与程序化配乐。当用户要做口播视频、知识类短视频、财经/数据解读、历史地图推演、影视剪辑、影视解说、原声混剪、要「别做成 PPT」「字幕别糊」「数字别画错」「素材要用真实的」，或已有稿子要变成带配音和字幕的 MP4 时使用。触发词：口播、口播视频、知识视频、财经科普、数据动画、历史地图、路线推演、影视解读、影视剪辑、影视解说、原声解说、混剪、切片解说、静音解读、TTS 配音、火山 TTS、字幕、竖屏 9:16、信息图、零积分、不生成图片、找素材、yt-dlp、纪录片片段、配乐、MV、金曲回味、回味金曲、随笔、一期一画、名画赏析、一期一瞥、自然之美、小城地图、黑土记忆、地图上的战争、视频大师、观点片、科普老杨、暗场蓝图、二义性、熊猫说说、开源星探、开源推荐、GitHub Trending。"
+description: "口播视频流水线：找素材 → 一份稿子 → 逐句配音 → 精确时间轴 → 矢量信息画面 → 竖屏成片。面向知识讲解、财经科普、历史地理类口播，画面由代码绘制（Canvas / SVG / Three.js），真实影像用 yt-dlp / B 站接口取，不调用图像生成模型、不消耗积分。配音可选 edge-tts（免费）或火山引擎 Seed TTS 3.0（带字词级对齐与情绪）。也覆盖影视剪辑解说（原声＋解说混剪，以及无原声时的静音解说）与程序化配乐。当用户要做口播视频、知识类短视频、财经/数据解读、历史地图推演、影视剪辑、影视解说、原声混剪、要「别做成 PPT」「字幕别糊」「数字别画错」「素材要用真实的」，或已有稿子要变成带配音和字幕的 MP4 时使用。触发词：口播、口播视频、知识视频、财经科普、数据动画、历史地图、路线推演、影视解读、影视剪辑、影视解说、原声解说、混剪、切片解说、静音解读、TTS 配音、火山 TTS、字幕、竖屏 9:16、信息图、零积分、不生成图片、找素材、yt-dlp、纪录片片段、配乐、MV、金曲回味、回味金曲、随笔、一期一画、名画赏析、一期一瞥、自然之美、小城地图、黑土记忆、地图上的战争、视频大师、观点片、科普老杨、暗场蓝图、二义性、熊猫说说、开源星探、开源推荐、GitHub Trending、数字人、2D数字人、数字主播、数字人画中画。"
 ---
 
 # 口播视频（voiceover-video）
@@ -22,7 +22,7 @@ description: "口播视频流水线：找素材 → 一份稿子 → 逐句配�
 
 ```
 pvk doctor                       # 环境五项：ffmpeg / chromium / tts / 字体 / WebGL
-# 素材：yt-dlp 自己取（仓库不附带抓取实现）
+# 素材：仓库带 pvk fetch / frames / sheet / bili 封装，也可直接用 yt-dlp
 # yt-dlp "https://www.bilibili.com/video/BV..." -o work/clips/ep.mp4   # B 站机房 IP 会 412，用 web 接口
 pvk lines script.md --out lines.json   # 或直接手写 lines.json
 pvk tts lines.json --out work/audio --speed 1.12 --srt work/cut.srt   # 默认 edge，整稿 block
@@ -103,7 +103,7 @@ pvk qc out.mp4
 三条底线：
 
 - **B 站用 `yt-dlp` 直抓网页会 412**（机房 IP 风控，加 UA 没用），得走 web 接口：pagelist → playurl → 挑 avc。匿名上限 480p，带 `SESSDATA` 才到 1080p。**匿名 playurl 的视频流没有音轨**，要原声得另外取 `dash.audio`（id 30280）再合流，否则下下来是哑片。
-- 仓库不附带抓取实现（`pvk/material.py`），要素材直接用 `yt-dlp`。
+- 仓库带素材抓取封装 `pvk/material.py`（`pvk fetch / frames / sheet / bili`），需 `pip install -e ".[material]"`；也可直接用 `yt-dlp`。
 - **抽帧用 `ffmpeg -vf crop=W:H:X:Y`，挑镜头先拼接触表。** 接触表一眼看完，别逐帧翻；抽帧前先确认一帧的裁切框，整段再抽。
 - **电视台带不整幅铺。** 台标/竖排栏目名/二维码/字幕条躲不开，改做档案照片卡：裁主体 → 底部渐变压黑 → 角标块盖二维码 → 去色偏冷统一质感。
 
@@ -281,6 +281,16 @@ LOGO 不压正文：放右上角，标题区自己避开；首帧满显时也在
 - 配乐 `music.py` 程序化合成 128 BPM 电子科技风，A 小调，随页换和弦；四四拍 kick、clap、16 分 hat、acid 锯齿低音、拨弦琶音、反拍 stab、页边界 riser＋impact、kick 侧链；人声开口音乐压到 0.40、鼓组 0.74；人声先 `pan=stereo` 转双声道再 `--bgm-db -16`。数据全从仓库页 / Trending / README 实测表抄并标截止日期，三张真图（仓库页截图、README 界面、图标），不用生成图；封面 3:4 带 LOGO。
 - 模板 `examples/star_scout/`，版式、换期流程与坑见 [`docs/star-scout.md`](docs/star-scout.md)；第一期《Argus》59.95 秒 / 1439 帧、readcheck 83/83、QC pass（mean −23.3 dB / peak −4.0 dB / LUFS I −20.8 / TP −3.9），样片、封面、SRT、口播稿随模板入仓。
 
+## 3.8 数字人（2D 口播，晓晓女声专用）
+
+**定位**：一张底图＋9 个口型贴片＋3 个表情贴片，按 `timeline.json` 在 Canvas 2D 里逐帧权重混合，纯代码合成、不跑扩散、不接实时驱动。当前底图是女像，口型节奏按晓晓女声调校，只适合**晓晓女声栏目**（一器一理、小窗引述、一期一瞥、一期一画、回味金曲·随笔版）；男声栏目不要直接挂。完整文档见 [`docs/digital-human.md`](docs/digital-human.md)，资产与生成器在 `examples/digital_human/`，画中画注入器是 `tools/dh_pip.py`。
+
+- **全屏样片**：`examples/digital_human/`（8.64 秒，1080×1920 / 24fps，晓晓 1.0）；`bash build.sh` 走 tts → audit → `make_scene.py` → readcheck → render → compose → qc。`make_scene.py` 需要 `pypinyin`（`pip install -e ".[dh]"`）。
+- **画中画**：`python3 tools/dh_pip.py --timeline <该期 work/audio/timeline.json> --scene <该期场景目录> --cx 916 --cy 290 --r 104 --ring "#ffcf82"`；它把贴片复制到 `<scene>/assets/dh/`，在 `scene.js` 顶部写幂等 `DH_PIP` 块，用 `PVK.layer` 挂在最上层（字幕之上）；`--off` 关掉或删标记块。默认优先用 `base_studio.png` 素色影棚底，`--base` 可换回原图。样片：`examples/one_machine_dh/`（B-52 ＋ 晓晓画中画，19.5 秒）。
+- **v6 运动口径**：口型单跳直接交叉淡入 0.16 秒（带微笑 0.30 秒），提前 0.04 秒起跑，不要多跳状态图（会被压成硬切）；微笑尾巴最后 0.12 秒切 `smile_open` 先到态；眨眼按片长和句间停顿程序化排（约 16 次/分，优先停顿）；句首轻点头/轻挑眉；数字/小数/百分号/年份/英文缩写先转读法再分音节。
+- **资产硬约束**：口型/表情贴片最外圈 alpha 必须为 0；素色底上贴片超出人像轮廓的部分必须按 `base_cut.png` 的 alpha 在轮廓内 9px 羽化裁掉（`person_safe`），否则露旧实景灰块。`meta.json` 统一定义嘴区/眼区盒与每个贴片坐标。
+- **验收**：benchmark 在 `examples/digital_human/bench/`（四份留出稿＋v5/v6 报告，`bash bench/run_all.sh` 可复测）；v6 五份稿子全过线——单帧步进 max 0.38、跳变帧 0、同步 corr 0.57~0.66、口型命中 89~97% / 滞后中位 0.058s、眨眼 13.9~16.7 次/分、静音张嘴 0~0.7%、贴片边界违规 0。小圆里脸只占约 90px，适合「有没有活人感」，不适合大特写；挂之前抽 3 帧确认不撞标题/图注/LOGO，30fps 渲染在 24fps 权重间线性插值。
+
 ## 4. 画面：三种语法，按内容挑
 
 | 内容 | 图元 | 动势 |
@@ -443,6 +453,9 @@ volc 的时间轴多给两样东西：`groups`（按标点切出的短语级 cue
 | 聚光 / 淡入 / 转场压暗全失效，文字还亮着 | `D.text` 用 `o.opacity` 自己设 `globalAlpha`，父层 `globalAlpha=0` 压不住文字；在 `draw()` 里对 `D.text` 打乘法补丁（读当前 `ctx.globalAlpha` 乘进 `opacity`），readcheck 也会正确跳过聚光外文字（12-27 开源星探） |
 | readcheck 报文字出画，画面里却好好的 | readcheck 不认父级 `translate/scale`，`D.text(align:right)` 按本地 x=0 判出画；动效改字号本身，别用 transform 包文字（12-27 开源星探） |
 | 字幕把「冷启动」拆成「冷启 / 动」 | 别用贪心折行硬拆词；`wrapSubtitle` 优先在标点后断、左右均衡、仍超两行才缩字（开源星探 54px）；聚光外文字标 `read:false`；Edge 自动 SRT 拆英文词，交付用 `srt.py` 从 `timeline.json` 重出 |
+| 数字人小圆嘴区/下巴露旧实景灰块 | 嘴区贴片超出人像轮廓，按 `base_cut.png` alpha 在轮廓内 9px 羽化裁掉（`person_safe`）；画中画默认 `base_studio.png` 素色底，别用原楼梯实景 |
+| 数字人过渡像硬切、口型比声音晚半拍 | 单跳交叉淡入 0.16s（微笑 0.30s），提前 0.04s 起跑；不要多跳状态图（会被压扁）；数字/英文先转读法再分音节 |
+| 数字人眨眼过少或张着嘴不说话 | 眨眼按片长和句间停顿程序化排（约 16 次/分）；口型按 timeline 权重混合，静音中段张嘴要 ≤5%，别拿音量阈值开关嘴 |
 
 ## 10.5 自检闸：验读、验音（2026-12-22 起，对齐闸是火山后端必过项）
 
@@ -473,6 +486,7 @@ volc 的时间轴多给两样东西：`groups`（按标点切出的短语级 cue
 - 封面和正片各抽一帧，裁切框都生效；封面底行、片内底行、文件名、SRT、口播稿里的期号、片名、集号五处一致（影视剪辑按官方分集核）
 - 加过配乐：人声先转双声道再混（防 −3dB），重验峰值与 LUFS，音乐不盖人声也不至于听不到
 - 抽帧查一遍文字叠压（日期、数字、图注），最长字幕留出边距
+- 数字人：只挂晓晓女声栏目；抽 3 帧看小圆不撞标题/LOGO，口型跟着台词走、无硬切，眨眼/静音闭嘴正常
 
 ## 12. 复现旧片
 

@@ -40,6 +40,7 @@ pvk tts lines.json --out work/audio --voice zh-CN-XiaoxiaoNeural --speed 1.12 --
 | [`docs/reproduce.md`](docs/reproduce.md) | 复现旧片 |
 | [`docs/window-quote.md`](docs/window-quote.md) | 小窗引述模板：992×742 小窗翻页、抓素材、配乐与混音 |
 | [`docs/star-scout.md`](docs/star-scout.md) | 开源星探模板：9:16 竖屏三段式、六页结构、科技风配乐、换期流程与坑 |
+| [`docs/digital-human.md`](docs/digital-human.md) | 2D 数字人：晓晓女声全屏/画中画、口型权重与适配边界 |
 | [`docs/ops-playbook.md`](docs/ops-playbook.md) | 运营复盘与发布方法：结构诊断、双档发布、两周聚焦、选题池与止损线 |
 | [`docs/series.md`](docs/series.md) | 在跑的栏目档案：规格、音色、语速、封面、已做清单 |
 
@@ -133,6 +134,8 @@ cd examples/hello && ./build.sh  # 12 句 → 38 秒成片
 - `examples/one_machine/` 一器一理，19.5 秒 B-52（真照片 + 蓝图矢量）
 - `examples/blueprint_essay/` 观点片，18.7 秒《发布会欠的账》（暗场蓝图 + 大字）
 - `examples/star_scout/` 开源星探，59.95 秒《Argus》（9:16 竖屏三段式 + 真截图 + 128 BPM 电子配乐）
+- `examples/digital_human/` 2D 数字人，8.64 秒晓晓全屏样片（口型/眨眼/挑眉）
+- `examples/one_machine_dh/` 一器一理＋晓晓数字人画中画（19.5 秒 B-52）
 
 ## 写一条自己的片子
 
@@ -218,13 +221,15 @@ pvk qc out.mp4
 pvk/            Python 流水线：tts · volc · audit · render · compose · qc · material
 runtime/        kit.js（帧时钟 + 绘图协议 + 字幕 + 覆盖率自检）+ figures.js（三种画面语法）
 templates/      canvas / svg / three 三种薄壳
-tools/          commentary_build.py（影视解读逐句切镜头）· cover.py（3:4 封面）
+tools/          commentary_build.py（影视解读逐句切镜头）· cover.py（3:4 封面）· dh_pip.py（数字人画中画注入）
 blender/        bpy 场景模板（实验性）
 examples/hello  12 句、5 幕的完整示例
 examples/window_quote   小窗引述模板（21 秒样片）
 examples/one_machine    一器一理模板（B-52 样片）
 examples/blueprint_essay 观点片模板（《发布会欠的账》样片）
 examples/star_scout      开源星探模板（59.95 秒《Argus》竖屏样片）
+examples/digital_human   2D 数字人（晓晓全屏样片 + 口型/表情贴片）
+examples/one_machine_dh  一器一理＋数字人画中画样片
 ```
 
 ## License

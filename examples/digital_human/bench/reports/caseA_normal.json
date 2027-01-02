@@ -1,0 +1,109 @@
+{
+ "frames": 885,
+ "duration": 36.888,
+ "transition_share": 0.668,
+ "transition_min_per_sec": 8,
+ "transition_per_sec": [
+  13,
+  19,
+  14,
+  21,
+  21,
+  17,
+  13,
+  9,
+  19,
+  18,
+  13,
+  18,
+  19,
+  19,
+  15,
+  16,
+  15,
+  18,
+  15,
+  20,
+  17,
+  19,
+  14,
+  12,
+  19,
+  12,
+  15,
+  12,
+  11,
+  8,
+  14,
+  18,
+  19,
+  16,
+  19,
+  19
+ ],
+ "step_max": 0.933,
+ "step_max_t": 1.92,
+ "step_p95": 0.685,
+ "jump_frames": 148,
+ "sync_corr0": 0.457,
+ "sync_corr_best": 0.5,
+ "sync_lag_frames": 1,
+ "onset_cues": 132,
+ "onset_hit_rate": 0.788,
+ "onset_lag_median": 0.121,
+ "onset_lag_p95": 0.16,
+ "onset_miss_examples": [
+  [
+   0.7,
+   "half"
+  ],
+  [
+   3.14,
+   "flat"
+  ],
+  [
+   3.67,
+   "mid"
+  ],
+  [
+   5.19,
+   "round_small"
+  ],
+  [
+   5.4,
+   "half"
+  ]
+ ],
+ "blinks": 5,
+ "blink_rate_per_min": 8.1,
+ "blink_gap_aligned": 0.0,
+ "silent_frames": 106,
+ "silent_open_frames": 6,
+ "silent_open_share": 0.057,
+ "silent_open_times": [
+  21.12,
+  28.88,
+  28.92,
+  28.96,
+  29.0,
+  29.04
+ ],
+ "asset_border_violations": [
+  [
+   "brow_raise",
+   255
+  ]
+ ],
+ "frames_match": true,
+ "audio_peak_db": -2.6,
+ "_fail": [
+  "transition_min_per_sec",
+  "step_max",
+  "jump_frames",
+  "onset_hit_rate",
+  "onset_lag_median",
+  "blink_rate",
+  "silent_open_share",
+  "asset_border"
+ ]
+}

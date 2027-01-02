@@ -1,0 +1,59 @@
+{
+ "frames": 207,
+ "duration": 8.64,
+ "transition_share": 0.7,
+ "transition_min_per_sec": 17.0,
+ "transition_min_raw": 12,
+ "transition_density": [
+  19.8,
+  18.0,
+  38.0,
+  24.0,
+  26.7,
+  21.2,
+  17.0
+ ],
+ "transition_per_sec": [
+  12,
+  14,
+  18,
+  19,
+  19,
+  20,
+  15,
+  17
+ ],
+ "step_max": 0.382,
+ "step_max_t": 6.25,
+ "step_p95": 0.38,
+ "jump_frames": 0,
+ "sync_corr0": 0.655,
+ "sync_corr_best": 0.655,
+ "sync_lag_frames": 0,
+ "sync_corr_raw": 0.581,
+ "onset_cues": 31,
+ "onset_hit_rate": 0.935,
+ "onset_lag_median": 0.058,
+ "onset_lag_p95": 0.075,
+ "onset_miss_examples": [
+  [
+   5.47,
+   "half"
+  ],
+  [
+   7.09,
+   "flat"
+  ]
+ ],
+ "blinks": 2,
+ "blink_rate_per_min": 13.9,
+ "blink_gap_aligned": 1.0,
+ "silent_frames": 26,
+ "silent_open_frames": 0,
+ "silent_open_share": 0.0,
+ "silent_open_times": [],
+ "asset_border_violations": [],
+ "frames_match": true,
+ "audio_peak_db": -3.2,
+ "_fail": []
+}

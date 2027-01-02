@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.4.0 — 2D 数字人（晓晓口播 · 全屏 / 画中画）
+
+- **新增 2D 数字人全屏模板**：`examples/digital_human/`（`make_scene.py`、`scene.js`、9 口型 + 3 表情贴片资产、`meta.json`、8.64 秒晓晓 1.0 样片 `sample.mp4`、`sample.srt`、`build.sh`）。一张 1248×1664 底图＋12 张贴片，按 `timeline.json` 做单跳交叉淡入口型（0.16 秒 / 微笑 0.30 秒，提前 0.04 秒）、`smile_open` 微笑起声、程序化三态眨眼（约 16 次/分）、句首轻点头/轻挑眉与呼吸微晃；数字、小数、百分号、年份、英文缩写先转读法再分音节。纯 Canvas 2D，不跑扩散模型。
+- **新增画中画接入器 `tools/dh_pip.py`**：用同一套口径生成该期 weights，把贴片复制到 `<场景>/assets/dh/`，在 `scene.js` 顶部写幂等 `DH_PIP` 标注块并用 `PVK.layer()` 挂在字幕之上；支持 `--cx/--cy/--r`、`--ring/--ring-w`、`--crop`、`--base`、`--off`。默认用 `base_studio.png` 素色影棚底，人物轮廓内 9px 羽化防止嘴区露旧背景。
+- **新增一器一理＋数字人画中画样片**：`examples/one_machine_dh/`（19.5 秒 B-52，晓晓 1.05，右上 208px 小圆），`sample.mp4` / `sample.srt` / `build.sh` / `assets/dh/` 随模板入仓；原 `examples/one_machine/` 不动。
+- **适配边界**：底图是女像，只用于晓晓女声栏目（一器一理、小窗引述、一期一瞥、一期一画、回味金曲·随笔版）；男声栏目不要直接挂。v6 自动记分卡五份稿子全过线（单帧步进 max 0.38 / 跳变帧 0 / 同步 corr 0.57~0.66 / 口型命中 89~97% / 滞后中位 0.058s / 眨眼 13.9~16.7 次/分 / 静音张嘴 0~0.7% / 贴片边界违规 0）。
+- **benchmark 入仓**：`examples/digital_human/bench/` 带 `bench.py`、`criteria.json`、四份留出稿（保留文稿/时间轴/场景，音频不入库、首次运行自动重配）、v5 基线与 v6 五份报告；`run_all.sh` 可整套复测。
+- **文档**：新增 [`docs/digital-human.md`](docs/digital-human.md)；SKILL.md 新增 §3.8、§10 坑表三条与 §11 数字人验收项；README 补文档与样片索引。`pyproject.toml` 升 0.4.0，新增可选依赖 `dh = ["pypinyin>=0.51"]`、`bench = ["pypinyin>=0.51", "numpy", "pillow>=9"]`；顺带修正 README/SKILL 中「仓库不附带 material.py」的旧说法。
+
 ## 0.3.9 — 开源星探竖屏模板 + 运营方法论
 
 - **新增开源星探栏目模板**：并入 `examples/star_scout/`（`scene.js`、`lines.json`、`build.sh`、`music.py`、`cover.py`、`srt.py`、三张真图、`sample.mp4` 59.95s、`sample.srt`、`cover.png`、`口播稿.md`）与 `docs/star-scout.md`。9:16 竖屏三段式（上介绍／中舞台划重点动效／下「划重点」条＋自绘粗白字幕），六页 hook→pain→bench→features→shot→steps；Edge 云健 1.3、128 BPM A 小调电子配乐、人声先 `pan=stereo` 再 `--bgm-db -16`；第一期《Argus》1439 帧、readcheck 83/83、QC pass。用户明确否掉 16:9 横版，定稿为 9:16。

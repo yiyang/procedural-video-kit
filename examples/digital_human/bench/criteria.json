@@ -1,0 +1,14 @@
+{
+ "transition_min_per_sec": 10,
+ "transition_density_share_min": 0.95,
+ "transition_share_min": 0.5,
+ "step_max": 0.45,
+ "jump_frames_max": 0,
+ "sync_corr_min": 0.5,
+ "sync_lag_abs_max": 1,
+ "onset_hit_rate_min": 0.85,
+ "onset_lag_median_max": 0.08,
+ "blink_rate_range": [12, 20],
+ "silent_open_share_max": 0.05,
+ "asset_border_alpha_max": 0
+}

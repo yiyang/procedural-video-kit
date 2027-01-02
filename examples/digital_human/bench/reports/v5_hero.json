@@ -1,0 +1,79 @@
+{
+ "frames": 207,
+ "duration": 8.64,
+ "transition_share": 0.676,
+ "transition_min_per_sec": 13,
+ "transition_per_sec": [
+  13,
+  13,
+  17,
+  20,
+  16,
+  18,
+  14,
+  18
+ ],
+ "step_max": 0.884,
+ "step_max_t": 4.46,
+ "step_p95": 0.7,
+ "jump_frames": 34,
+ "sync_corr0": 0.608,
+ "sync_corr_best": 0.622,
+ "sync_lag_frames": 1,
+ "onset_cues": 29,
+ "onset_hit_rate": 0.655,
+ "onset_lag_median": 0.121,
+ "onset_lag_p95": 0.179,
+ "onset_miss_examples": [
+  [
+   1.6,
+   "round"
+  ],
+  [
+   1.74,
+   "micro"
+  ],
+  [
+   2.6,
+   "half"
+  ],
+  [
+   4.14,
+   "round"
+  ],
+  [
+   5.29,
+   "round"
+  ]
+ ],
+ "blinks": 5,
+ "blink_rate_per_min": 34.7,
+ "blink_gap_aligned": 0.2,
+ "silent_frames": 36,
+ "silent_open_frames": 5,
+ "silent_open_share": 0.139,
+ "silent_open_times": [
+  3.71,
+  3.75,
+  3.79,
+  3.83,
+  3.88
+ ],
+ "asset_border_violations": [
+  [
+   "brow_raise",
+   255
+  ]
+ ],
+ "frames_match": true,
+ "audio_peak_db": -3.2,
+ "_fail": [
+  "step_max",
+  "jump_frames",
+  "onset_hit_rate",
+  "onset_lag_median",
+  "blink_rate",
+  "silent_open_share",
+  "asset_border"
+ ]
+}

@@ -14,3 +14,8 @@ env
 .env.*
 *.env
 config/pvk/
+
+# 数字人 benchmark 的留出稿音频（体积大，run_all.sh 会用 pvk tts 重配）
+examples/digital_human/bench/suite/*/audio/voice.wav
+examples/digital_human/bench/suite/*/audio/blocks/
+examples/digital_human/bench/suite/*/audio/lines/

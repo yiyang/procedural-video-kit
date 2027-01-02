@@ -1,0 +1,100 @@
+{
+ "size": [
+  1248,
+  1664
+ ],
+ "box": {
+  "x": 520,
+  "y": 754,
+  "w": 306,
+  "h": 292
+ },
+ "mouths": {
+  "micro": {
+   "file": "micro.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "half": {
+   "file": "half.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "wide": {
+   "file": "wide.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "round": {
+   "file": "round.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "mid": {
+   "file": "mid.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "flat": {
+   "file": "flat.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "smile": {
+   "file": "smile.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "round_small": {
+   "file": "round_small.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  },
+  "smile_open": {
+   "file": "smile_open.png",
+   "x": 520,
+   "y": 754,
+   "w": 306,
+   "h": 292
+  }
+ },
+ "exprs": {
+  "brow_raise": {
+   "file": "brow_raise.png",
+   "x": 480,
+   "y": 600,
+   "w": 447,
+   "h": 200
+  },
+  "eyes_closed": {
+   "file": "eyes_closed.png",
+   "x": 539,
+   "y": 675,
+   "w": 255,
+   "h": 86
+  },
+  "eyes_half": {
+   "file": "eyes_half.png",
+   "x": 539,
+   "y": 675,
+   "w": 255,
+   "h": 86
+  }
+ }
+}
